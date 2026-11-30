@@ -1,7 +1,7 @@
 fastapi==0.165.0
 uvicorn==0.54.0
 python-multipart==0.0.34
-httpx==0.28.1
+httpx==0.29.0
 pydantic-settings==2.16.2
 anthropic==2.11.0
 opencv-python-headless==5.1.0.95
