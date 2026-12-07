@@ -3,6 +3,6 @@ uvicorn==0.54.0
 python-multipart==0.0.34
 httpx==0.29.0
 pydantic-settings==2.16.4
-anthropic==2.14.0
+anthropic==2.17.0
 opencv-python-headless==5.1.0.95
 numpy==2.5.5
