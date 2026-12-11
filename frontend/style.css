@@ -1,52 +1,34 @@
+/* Brick Tidy's own layout on the family apps' look: theme/theme.css (family-hub-theme, loaded first) sets the
+   colours per theme as --fh-* roles, the font and the page background. Only roles here, never a palette colour;
+   the fixed white and black below belong to photos and part images (data), not to the theme. */
 :root {
-  --bg: #f6f5f2;
-  --surface: #ffffff;
-  --text: #1d1d1b;
-  --muted: #6b6a66;
-  --border: #e2e0db;
-  --accent: #c91a09;
-  --accent-text: #ffffff;
-  --ok: #237841;
-  --warn: #a35d00;
-  --radius: 12px;
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161615;
-    --surface: #222220;
-    --text: #f0efeb;
-    --muted: #a3a29d;
-    --border: #3a3936;
-    --accent: #ea4b3b;
-    --ok: #5cc27f;
-    --warn: #f0a73a;
-  }
+  --radius: var(--fh-radius-card);
+  --control: var(--fh-radius-control);
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
+body { font-size: 16px; line-height: 1.45; }
 .topbar {
   position: sticky; top: 0; z-index: 5;
   padding: 10px 16px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  background: var(--fh-surface-strong);
+  backdrop-filter: blur(var(--fh-blur-glass)); -webkit-backdrop-filter: blur(var(--fh-blur-glass));
+  border-bottom: 1px solid var(--fh-line);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
-.brand { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; color: var(--text); text-decoration: none; }
+.theme-picker { min-height: 36px; padding: 4px 8px; font-size: .9rem; }
+.brand { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; color: var(--fh-ink); text-decoration: none; }
 main { max-width: 720px; margin: 0 auto; padding: 16px 16px 80px; }
 h1 { font-size: 1.4rem; margin: 0 0 4px; }
 h2 { font-size: 1.1rem; margin: 24px 0 8px; }
-.muted { color: var(--muted); font-size: .9rem; }
+.muted { color: var(--fh-muted); font-size: .9rem; }
 
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--fh-surface);
+  backdrop-filter: blur(var(--fh-blur-glass)); -webkit-backdrop-filter: blur(var(--fh-blur-glass));
+  border: 1px solid var(--fh-line);
+  box-shadow: var(--fh-shadow-card);
   border-radius: var(--radius);
   padding: 14px;
   margin-bottom: 12px;
@@ -57,47 +39,57 @@ form.row, .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; 
 input, select, button { font: inherit; }
 input[type=text], input[type=number], select {
   min-height: 44px; padding: 8px 10px;
-  border: 1px solid var(--border); border-radius: 8px;
-  background: var(--bg); color: var(--text);
+  border: 1px solid var(--fh-line-strong); border-radius: var(--control);
+  background: var(--fh-field); color: var(--fh-ink);
+}
+input:focus-visible, select:focus-visible, button:focus-visible, .button:focus-within {
+  outline: 2px solid var(--fh-accent); outline-offset: 1px;
 }
 input[type=text] { flex: 1 1 180px; }
 input[type=number] { width: 72px; }
 button, .button {
   min-height: 44px; padding: 8px 16px;
-  border: 1px solid var(--border); border-radius: 8px;
-  background: var(--surface); color: var(--text);
+  border: 1px solid var(--fh-line-strong); border-radius: var(--control);
+  background: var(--fh-surface); color: var(--fh-ink);
   cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
-button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button:not(.box):hover:not(:disabled), .button:hover { background: var(--fh-hover); }
+/* The family apps' primary button (theme.css .btn-primary) */
+button.primary, .button.primary {
+  background: linear-gradient(135deg, var(--fh-button-from), var(--fh-button-to));
+  border-color: transparent; color: var(--fh-on-accent); font-weight: 600;
+}
+button.primary:hover:not(:disabled), .button.primary:hover { background: linear-gradient(135deg, var(--fh-button-from), var(--fh-button-to)); opacity: .9; }
 button.small { min-height: 36px; padding: 4px 10px; font-size: .9rem; }
-button:disabled { opacity: .5; cursor: default; }
+/* Greyed, not faded, as the family apps' disabled primary button */
+button:disabled, button.primary:disabled { background: var(--fh-pressed); color: var(--fh-muted); cursor: default; }
 
 .capture { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .capture label { flex-direction: column; text-align: center; min-height: 96px; font-weight: 600; }
 .capture input { display: none; }
 
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 16px 0; border-bottom: 1px solid var(--border); }
-.tabs a { padding: 10px 12px; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; }
-.tabs a.active { color: var(--text); border-color: var(--accent); font-weight: 600; }
-.badge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--accent-text); font-size: .75rem; text-align: center; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 16px 0; border-bottom: 1px solid var(--fh-line); }
+.tabs a { padding: 10px 12px; color: var(--fh-muted); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; }
+.tabs a.active { color: var(--fh-ink); border-color: var(--fh-accent); font-weight: 600; }
+.badge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--fh-accent); color: var(--fh-page); font-size: .75rem; text-align: center; }
 .tag { font-size: .75rem; padding: 1px 6px; border-radius: 6px; border: 1px solid currentColor; }
-.tag.ok { color: var(--ok); }
-.tag.warn { color: var(--warn); }
+.tag.ok { color: var(--fh-success); }
+.tag.warn { color: var(--fh-warning); }
 
-.progress { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; margin: 8px 0; }
-.progress > div { height: 100%; background: var(--ok); }
+.progress { height: 8px; background: var(--fh-pressed); border-radius: 4px; overflow: hidden; margin: 8px 0; }
+.progress > div { height: 100%; background: var(--fh-success); }
 
 .part { display: flex; gap: 12px; align-items: center; }
-.part img, .part .noimg { width: 56px; height: 56px; object-fit: contain; flex: none; background: #fff; border-radius: 8px; border: 1px solid var(--border); }
+.part img, .part .noimg { width: 56px; height: 56px; object-fit: contain; flex: none; background: #fff; border-radius: 8px; border: 1px solid var(--fh-line); }
 .part .info { flex: 1; min-width: 0; }
 .part .name { font-weight: 600; overflow-wrap: anywhere; }
-.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); vertical-align: -1px; margin-right: 4px; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--fh-line-strong); vertical-align: -1px; margin-right: 4px; }
 .count { font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
 
 .review select[name=color_id] { flex: 1 1 200px; min-width: 0; }
 .review img.crop { width: 100%; max-height: 260px; object-fit: contain; background: #fff; border-radius: 8px; }
 .candidates { list-style: none; padding: 0; margin: 10px 0; }
-.candidates li { padding: 8px 0; border-top: 1px solid var(--border); }
+.candidates li { padding: 8px 0; border-top: 1px solid var(--fh-line); }
 .candidates label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
 .candidates input[type=radio] { width: 20px; height: 20px; flex: none; }
 .candidates img { width: 48px; height: 48px; object-fit: contain; flex: none; background: #fff; border-radius: 6px; }
@@ -107,9 +99,10 @@ button:disabled { opacity: .5; cursor: default; }
 #toast {
   position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 10;
   max-width: 480px; margin: 0 auto; padding: 12px 16px;
-  background: var(--text); color: var(--bg); border-radius: 10px;
+  background: var(--fh-ink); color: var(--fh-page); border-radius: var(--control);
+  box-shadow: var(--fh-shadow-card);
 }
-.empty { text-align: center; padding: 24px; color: var(--muted); }
+.empty { text-align: center; padding: 24px; color: var(--fh-muted); }
 
 .photo-wrap { position: relative; margin-top: 8px; line-height: 0; }
 .photo-wrap img { width: 100%; height: auto; border-radius: 8px; }
@@ -120,14 +113,15 @@ button:disabled { opacity: .5; cursor: default; }
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .45);
   color: #fff; font-weight: 700; font-size: 1rem; align-items: flex-start; justify-content: flex-end;
 }
-.box.wanted { border: 3px solid var(--accent); box-shadow: 0 0 0 2px #fff; }
-.box.found { border: 3px solid var(--ok); }
-.box.selected { outline: 3px solid #ffd500; outline-offset: 2px; }
+/* On photos: each coloured box has a ring in the page colour, so it shows on light and dark bricks in every theme */
+.box.wanted { border: 3px solid var(--fh-accent); box-shadow: 0 0 0 2px var(--fh-page), inset 0 0 0 1px var(--fh-page); }
+.box.found { border: 3px solid var(--fh-success); box-shadow: 0 0 0 2px var(--fh-page), inset 0 0 0 1px var(--fh-page); }
+.box.selected { outline: 3px solid var(--fh-accent-2); outline-offset: 2px; }
 .selected-brick:not(:empty) { margin-top: 12px; display: grid; gap: 10px; }
 .brick-summary img { width: 72px; height: 72px; object-fit: contain; background: #fff; border-radius: 8px; }
 .details .card { margin: 0; padding: 0; border: 0; }
 .legend { display: inline-block; width: 14px; height: 10px; border-radius: 3px; vertical-align: 0; }
-.legend.wanted { border: 3px solid var(--accent); }
-.legend.found { border: 3px solid var(--ok); }
-.legend.other { border: 2px dashed var(--muted); }
-.color-choice.matches { border: 2px solid var(--ok); font-weight: 600; }
+.legend.wanted { border: 3px solid var(--fh-accent); }
+.legend.found { border: 3px solid var(--fh-success); }
+.legend.other { border: 2px dashed var(--fh-muted); }
+.color-choice.matches { border: 2px solid var(--fh-success); font-weight: 600; }

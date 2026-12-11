@@ -33,6 +33,38 @@ function toast(message) {
   toast.timer = setTimeout(() => { el.hidden = true; }, 3500);
 }
 
+// ---------- family theme ----------
+// family-hub-theme's applyTheme (frontend/theme, kept in step with its index.js and theme-init.js): the theme on
+// <html>, remembered for the next load, and the phone's browser bar in its colour. Unknown themes show Aurora.
+const THEMES = ["aurora", "light", "pastel"];
+const THEME_KEY = "family-theme";
+
+function applyTheme(name) {
+  const theme = THEMES.includes(name) ? name : THEMES[0];
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--fh-theme-color").trim();
+  if (meta && color) meta.content = color;
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* private mode or blocked storage */ }
+  return theme;
+}
+
+// Behind the family hub's gate the hub picks the person's theme; without it (or when that can't be asked) the page
+// offers its own picker.
+async function initTheme() {
+  let hubTheme = null;
+  try { hubTheme = (await api("/viewer")).theme; } catch { /* offline or an older server: keep the picker */ }
+  if (hubTheme) {
+    applyTheme(hubTheme);
+    return;
+  }
+  const picker = document.querySelector(".theme-picker");
+  picker.value = applyTheme(document.documentElement.dataset.theme);
+  picker.addEventListener("change", () => { picker.value = applyTheme(picker.value); });
+  picker.hidden = false;
+}
+initTheme();
+
 async function colors() {
   colorsCache ??= await api("/colors");
   return colorsCache;
