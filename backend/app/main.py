@@ -52,8 +52,19 @@ def create_app(
     app.mount("/media/photos", StaticFiles(directory=settings.photos_dir), name="photos")
     app.mount("/media/crops", StaticFiles(directory=settings.crops_dir), name="crops")
     if settings.frontend_dir.is_dir():
-        app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
+        app.mount("/", AppFiles(directory=settings.frontend_dir, html=True), name="frontend")
     return app
+
+
+class AppFiles(StaticFiles):
+    """The app's own files, which the browser asks about again every time (Cache-Control: no-cache, the ETag makes
+    that cheap): otherwise it may reuse an old index.html next to a new style.css after an update. Photos and crops
+    don't change, so their mounts keep the default."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def ai_provider(settings: Settings) -> str:
