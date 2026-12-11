@@ -9,6 +9,19 @@ const esc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+class LoginNeeded extends Error {
+  constructor() { super("Please log in to the family hub again (reload the page)."); }
+}
+
+function reloadForLogin() {
+  const KEY = "brick-tidy-login-reload";
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(KEY)) || 0; } catch { /* blocked storage: no reload, no loop */ return; }
+  if (Date.now() - last < 60_000) return;
+  try { sessionStorage.setItem(KEY, String(Date.now())); } catch { return; }
+  location.reload();
+}
+
 async function api(path, options = {}) {
   const init = { ...options };
   if (init.json !== undefined) {
@@ -17,6 +30,13 @@ async function api(path, options = {}) {
     delete init.json;
   }
   const response = await fetch(`/api${path}`, init);
+  if (response.status === 401) {
+    // Brick Tidy itself never answers 401: it is the family hub's gate (family-hub deploy/brick-tidy) after the hub
+    // login ran out. Loading the page again goes through the gate, which sends the browser to the hub's login. At
+    // most once a minute, so a gate that keeps refusing can't make the page loop.
+    reloadForLogin();
+    throw new LoginNeeded();
+  }
   if (!response.ok) {
     let detail = response.statusText;
     try { detail = (await response.json()).detail ?? detail; } catch { /* not JSON */ }
@@ -53,7 +73,13 @@ function applyTheme(name) {
 // offers its own picker.
 async function initTheme() {
   let hubTheme = null;
-  try { hubTheme = (await api("/viewer")).theme; } catch { /* offline or an older server: keep the picker */ }
+  try {
+    hubTheme = (await api("/viewer")).theme;
+  } catch (error) {
+    // Behind the gate with the hub login run out: no picker, the hub's login comes next
+    if (error instanceof LoginNeeded) return;
+    // Offline or an older server: keep the picker
+  }
   if (hubTheme) {
     applyTheme(hubTheme);
     return;

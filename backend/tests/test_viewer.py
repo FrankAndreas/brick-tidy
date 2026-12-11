@@ -16,3 +16,13 @@ def test_theme_files_are_served(client):
     assert client.get("/theme/theme.css").status_code == 200
     assert client.get("/theme/theme-init.js").status_code == 200
     assert client.get("/theme/fonts/nunito-latin.woff2").status_code == 200
+
+
+def test_app_files_are_revalidated(client):
+    # Without it a browser may reuse an old index.html (without the theme) next to a new style.css after an update
+    for path in ("/", "/index.html", "/style.css", "/theme/theme.css"):
+        assert client.get(path).headers.get("cache-control") == "no-cache", path
+
+
+def test_api_answers_keep_their_own_caching(client):
+    assert "cache-control" not in client.get("/api/viewer").headers
