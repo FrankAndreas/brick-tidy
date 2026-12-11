@@ -1,8 +1,11 @@
 // Service worker: makes Brick Tidy installable and lets the app shell open without
 // network. App files are fetched network-first so updates show up immediately;
 // API calls and photos are never cached.
-const CACHE = "brick-tidy-v1";
-const SHELL = ["./", "index.html", "app.js", "style.css", "icon.svg", "manifest.webmanifest"];
+const CACHE = "brick-tidy-v2";
+const SHELL = [
+  "./", "index.html", "app.js", "style.css", "icon.svg", "manifest.webmanifest",
+  "theme/theme.css", "theme/theme-init.js", "theme/fonts/nunito-latin.woff2",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

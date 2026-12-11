@@ -208,6 +208,21 @@ brick-tidy/
 5. **Polish:** PWA install, low-confidence fallback, color normalisation, export of the missing list
    (e.g. for BrickLink wanted lists).
 
+## Family look and the family hub
+
+Brick Tidy uses the look of the family apps ([family-hub](https://github.com/FrankAndreas/family-hub)'s
+`family-hub-theme`): the themes Aurora (dark, the default), Light and Pastel, picked in the top bar and remembered in
+the browser. The theme files are a copy in `frontend/theme/` (the version in `frontend/theme/VERSION`); to update them
+run `scripts/update-theme.sh <version>`, e.g. `scripts/update-theme.sh 1.1.1`.
+
+Brick Tidy has no login of its own and works on its own as before. In the family it can run behind the hub's gate
+(family-hub `deploy/brick-tidy`): the hub then decides who may use it, and each person sees their own hub theme
+(`X-Hub-Theme`, read by `GET /api/viewer`), without the picker.
+
+**Reachable from outside?** Without such a gate (or another login in front of it) anyone who reaches Brick Tidy can
+use its AI keys (Infomaniak, Claude) and see and change all projects. Keep it on the home network, or put a login in
+front of it.
+
 ## Configuration
 
 Environment variables (example):
