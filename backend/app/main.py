@@ -4,7 +4,7 @@ import anthropic
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import catalog, photos, projects
+from app.api import catalog, photos, projects, viewer
 from app.config import Settings
 from app.db import init_db
 from app.services.rebrickable import RebrickableClient
@@ -46,6 +46,7 @@ def create_app(
     app.include_router(catalog.router)
     app.include_router(projects.router)
     app.include_router(photos.router)
+    app.include_router(viewer.router)
 
     # Only photo and crop directories are exposed, never the database.
     app.mount("/media/photos", StaticFiles(directory=settings.photos_dir), name="photos")
