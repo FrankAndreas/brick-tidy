@@ -46,13 +46,29 @@ LOG_FILE="$LOG_DIR/update.log"
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$LOG_FILE"; }
 fail() { log "FAILED: $*"; exit 1; }
 
-# Only one run at a time (mkdir is atomic; flock isn't available everywhere)
+# A backup in progress: not named like a finished one (brick-tidy-*.gz), so one that
+# was cut off is never kept or restored as a backup
+PARTIAL="$BACKUP_DIR/.partial"
+
+# Only one run at a time (mkdir is atomic; flock isn't available everywhere).
+# A run that was killed (e.g. by a shutdown) leaves its lock: it counts only while
+# the process that made it is still this script
 LOCK_DIR="$APP_DIR/.update.lock"
+lock_is_stale() {
+    local pid
+    pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+    [ -n "$pid" ] && ! grep -qaF "$(basename "$0")" "/proc/$pid/cmdline" 2>/dev/null
+}
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    log "Another update is running (remove $LOCK_DIR if it is stale)"
-    exit 1
+    if lock_is_stale; then
+        log "Taking over the lock of an update that was cut off"
+    else
+        log "Another update is running (remove $LOCK_DIR if it is stale)"
+        exit 1
+    fi
 fi
-trap 'rmdir "$LOCK_DIR"' EXIT
+echo $$ > "$LOCK_DIR/pid"
+trap 'rm -f "$PARTIAL" "$LOCK_DIR/pid"; rmdir "$LOCK_DIR"' EXIT
 
 compose_file=""
 for f in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
@@ -158,12 +174,15 @@ os.unlink(tmp.name)
 backup=""
 if [ -n "$(container)" ]; then
     backup="$BACKUP_DIR/brick-tidy-$(date '+%Y%m%d-%H%M%S').sqlite.gz"
-    backup_sqlite | gzip > "$backup"
+    # Removed first: the rest of a run that was killed may still be writing to it
+    rm -f "$PARTIAL"
+    backup_sqlite | gzip > "$PARTIAL" && gzip -t "$PARTIAL"
     backup_ok=$?
-    if [ "$backup_ok" -eq 0 ] && [ "$(gzip -dc "$backup" | head -c 1 | wc -c)" -eq 0 ]; then
-        rm -f "$backup"; backup=""    # no database yet
-    elif [ "$backup_ok" -eq 0 ] && [ "$(gzip -dc "$backup" | head -c 15)" != "SQLite format 3" ]; then
-        backup_ok=1
+    if [ "$backup_ok" -eq 0 ] && [ "$(gzip -dc "$PARTIAL" | head -c 1 | wc -c)" -eq 0 ]; then
+        backup=""    # no database yet
+    elif [ "$backup_ok" -eq 0 ]; then
+        [ "$(gzip -dc "$PARTIAL" | head -c 15)" = "SQLite format 3" ] && mv "$PARTIAL" "$backup"
+        backup_ok=$?
     fi
 fi
 if [ -z "$backup" ]; then
@@ -177,7 +196,6 @@ elif [ "$backup_ok" -eq 0 ]; then
         fi
     done
 else
-    rm -f "$backup"
     fail "database backup failed, not updating"
 fi
 
