@@ -101,7 +101,13 @@ sudo docker tag ghcr.io/frankandreas/brick-tidy:previous ghcr.io/frankandreas/br
 # 2. Restore the database from the backup taken right before the update
 #    (the new version may have migrated it). Changes made since the update are lost.
 sudo docker stop brick-tidy
-sudo sh -c 'gunzip -c db-backups/brick-tidy-YYYYMMDD-HHMMSS.sqlite.gz > data/brick_tidy.sqlite3'
+#    The backup is unpacked next to the database and replaces it only if it is whole: after an
+#    error from gunzip the database is as it was; take an older backup then. Files that a killed
+#    container left beside the database go too: SQLite would apply them to the restored one.
+sudo sh -c 'cp -p data/brick_tidy.sqlite3 data/restored.db &&
+    gunzip -c db-backups/brick-tidy-YYYYMMDD-HHMMSS.sqlite.gz > data/restored.db &&
+    rm -f data/brick_tidy.sqlite3-journal data/brick_tidy.sqlite3-wal data/brick_tidy.sqlite3-shm &&
+    mv data/restored.db data/brick_tidy.sqlite3'
 # 3. Start the previous version
 sudo docker-compose up -d
 ```
