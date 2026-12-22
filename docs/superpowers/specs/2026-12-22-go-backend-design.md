@@ -57,7 +57,7 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 
 - Plain `net/http`, `database/sql` with `mattn/go-sqlite3`, `slog`. No Huma or sqlc, unlike the earlier apps: the
   frontend is plain JavaScript and uses no generated API types, and there are few queries. FastAPI's `/docs` and
-  `/openapi.json` go; the frontend doesn't use them.
+  `/openapi.json` (and `/redoc`) go; the frontend doesn't use them.
 - One program with these commands: `serve`, `healthcheck`, `import-catalog [--download] [--dir]`, `backup <path|->`,
   `restore <path|->`.
 - Trial image `ghcr.io/frankandreas/brick-tidy/backend-go`; `ghcr.io/frankandreas/brick-tidy` stays Python until the
@@ -122,24 +122,26 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 7. A Brickognize item with a missing or `null` score counts as 0; Python answers `null` with a 500.
 8. A crop that can't be written (a full disk) fails the upload; Python ignores it and stores a crop that isn't there.
 9. A catalog colour that isn't six hex digits counts as no colour (no distance); Python answers with a 500.
-10. A picture of only 1 or 2 pixels is refused; Python reads it.
+10. A photo of only 1 or 2 pixels is refused with a 415 where bricks are looked for; Python reads it.
 11. Variable names must be in upper case, as in `.env.example`; Python takes any case.
 12. A catalog CSV with a word where a number belongs gives a 500 when that row is read; Python passes the word on for sets.
     A `.csv.gz` with anything after its data is refused.
 13. Files: a malformed `Range` is a 416 (Python: 400), several ranges at once are laid out differently, a path that leaves the
-    folder and comes back (`photos/../photos/…`) is a 404, and symlinks with an absolute target aren't followed.
+    folder and comes back (`photos/../photos/…`) is a 404, a range past the end is a 416 with a text, and symlinks with an absolute target aren't followed.
 14. A JSON body over 1 MiB gets a 413; Python has no limit.
-15. Odd JSON: `NaN`, `1e400` or a body that isn't UTF-8 gets a 422, and half of a surrogate pair in a name is stored as `U+FFFD`.
-    Python answers most of these with a 500.
-16. JSON answers write `<`, `>` and `&` as `\u003c` and so on. The values are the same.
+15. Odd JSON: `NaN` or `1e400` gets a 422, and half of a surrogate pair in a name is stored as `U+FFFD`; Python answers most
+    of these with a 500. A body that isn't UTF-8 gets a 400 from both, one that begins as UTF-16 a 422 from Python.
+16. JSON answers write `<`, `>` and `&` as `\u003c` and so on, and a score of 1.0 as `1`. The values are the same.
 17. Outside services: redirects are not followed at all (Python's Claude SDK does), and of its environment variables only
     `ANTHROPIC_BASE_URL` counts. An answer from Brickognize, Rebrickable or Claude in an odd shape becomes an error on the
     brick, no alias, or a 500, where Python gives a 500 or a 415.
 18. When Infomaniak refuses `response_format` while several bricks are asked about at once, each retries without it; in Python
     some of them could fail.
 19. An upload is written to `photos/.upload-…` first and renamed when it is complete; leftovers go at the next start.
-20. Broken upload forms that no browser sends (a part without a name, a file name given twice, a body that ends within a
-    part's header) get another refusal than in Python. `NaN` in an AI's answer gives another error text.
+20. Broken upload forms that no browser sends: a part without a name is ignored and bare line feeds are accepted (Python:
+    400 for both), and a body that ends within a part's header is a 400 (Python uses the parts before it). Over 1000 files
+    are refused as "Too many fields". `NaN` in an AI's answer gives another error text.
+21. `import-catalog` reports a failure in one line; Python prints a traceback. The exit status is the same.
 
 More found during the port are added here.
 

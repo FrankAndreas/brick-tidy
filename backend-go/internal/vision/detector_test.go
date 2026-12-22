@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"image"
 	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,5 +145,25 @@ func TestMergeOverlappingBoxes(t *testing.T) {
 	want := []Box{{100, 100, 120, 70}, {400, 100, 100, 100}, {495, 100, 100, 100}}
 	if !slices.Equal(got, want) {
 		t.Errorf("merged %v, want %v", got, want)
+	}
+}
+
+// The background's plane needs three points: a smaller picture is refused, not a failure of OpenCV.
+func TestAPictureOfOneOrTwoPixelsIsUnreadable(t *testing.T) {
+	for size, readable := range map[image.Point]bool{{X: 1, Y: 1}: false, {X: 2, Y: 1}: false, {X: 1, Y: 2}: false,
+		{X: 3, Y: 1}: true, {X: 1, Y: 3}: true, {X: 2, Y: 2}: true} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "tiny.png")
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(png.Encode(f, image.NewGray(image.Rectangle{Max: size})), f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		_, err = Detect(context.Background(), path, filepath.Join(dir, "crops"))
+		if readable && err != nil || !readable && !errors.Is(err, ErrUnreadable) {
+			t.Errorf("%v: %v", size, err)
+		}
 	}
 }
