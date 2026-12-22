@@ -101,6 +101,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+	server.RemoveCutOffUploads() // the port is ours, so no upload is running
 	slog.Info("Brick Tidy listening", "port", port, "data", cfg.DataDir)
 	return serveUntil(ctx, listener, server.Handler())
 }

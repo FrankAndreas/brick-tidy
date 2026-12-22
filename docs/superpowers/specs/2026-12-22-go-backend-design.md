@@ -132,6 +132,12 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 15. Odd JSON: `NaN`, `1e400` or a body that isn't UTF-8 gets a 422, and half of a surrogate pair in a name is stored as `U+FFFD`.
     Python answers most of these with a 500.
 16. JSON answers write `<`, `>` and `&` as `\u003c` and so on. The values are the same.
+17. Outside services: redirects are not followed at all (Python's Claude SDK does), and of its environment variables only
+    `ANTHROPIC_BASE_URL` counts. An answer from Brickognize, Rebrickable or Claude in an odd shape becomes an error on the
+    brick, no alias, or a 500, where Python gives a 500 or a 415.
+18. When Infomaniak refuses `response_format` while several bricks are asked about at once, each retries without it; in Python
+    some of them could fail.
+19. An upload is written to `photos/.upload-…` first and renamed when it is complete; leftovers go at the next start.
 
 More found during the port are added here.
 
