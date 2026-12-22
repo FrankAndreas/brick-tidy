@@ -19,12 +19,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/frankandreas/brick-tidy/backend-go/internal/standstill"
 )
 
 const (
-	infomaniakBase = "https://api.infomaniak.com"
-	// Python allows 90 s for each read; this is for the whole request.
-	infomaniakTimeout = 180 * time.Second
+	infomaniakBase    = "https://api.infomaniak.com"
+	infomaniakTimeout = 90 * time.Second // without progress
 	maxTokens         = 4000
 )
 
@@ -32,7 +33,7 @@ const (
 type Infomaniak struct {
 	BaseURL string
 	HTTP    *http.Client
-	Timeout time.Duration // of one request
+	Timeout time.Duration // without progress
 
 	token, productID, model string
 	noSchema                atomic.Bool // the service has rejected response_format
@@ -115,25 +116,26 @@ func (c *Infomaniak) post(ctx context.Context, request chatRequest) (int, []byte
 	if err != nil {
 		return 0, nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
-	defer cancel()
+	ctx, watch, stop := standstill.Start(ctx, c.Timeout)
+	defer stop()
 	unreachable := &Error{"Cannot reach the Infomaniak AI"}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.BaseURL+"/2/ai/"+c.productID+"/openai/v1/chat/completions", bytes.NewReader(body))
+		c.BaseURL+"/2/ai/"+c.productID+"/openai/v1/chat/completions", watch.Reader(bytes.NewReader(body)))
 	if err != nil {
 		return 0, nil, unreachable
 	}
+	req.ContentLength = int64(len(body))
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.HTTP.Do(req)
 	if err == nil {
 		defer resp.Body.Close()
-		if body, err = io.ReadAll(io.LimitReader(resp.Body, maxAnswer)); err == nil {
+		if body, err = io.ReadAll(io.LimitReader(watch.Reader(resp.Body), maxAnswer)); err == nil {
 			return resp.StatusCode, body, nil
 		}
 	}
 	var timeout interface{ Timeout() bool }
-	if errors.As(err, &timeout) && timeout.Timeout() {
+	if errors.As(watch.Err(err), &timeout) && timeout.Timeout() {
 		return 0, nil, &Error{"Infomaniak AI did not answer in time"}
 	}
 	return 0, nil, unreachable

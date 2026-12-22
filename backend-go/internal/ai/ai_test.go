@@ -279,7 +279,7 @@ func TestInfomaniakErrors(t *testing.T) {
 	}
 }
 
-// A real server that never answers: the whole request has a time limit.
+// A real server that never answers.
 func TestInfomaniakTimeLimit(t *testing.T) {
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))

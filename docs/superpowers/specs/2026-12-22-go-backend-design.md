@@ -113,8 +113,8 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 1. Numbers in JSON must be numbers: Pydantic also takes `"5"`. The page sends real numbers; the builder confirms this.
 2. 422 answers for malformed input have the same status, but their `detail` is worded differently.
 3. The technical part of "Brickognize request failed: …" is Go's wording, not httpx's.
-4. Time limits cover a whole request; httpx counts each read. The builder sets them so slow answers accepted today still
-   pass.
+4. Claude's time limit of 10 minutes covers a whole attempt; Python counts each read. The other services keep Python's
+   limits, which only count while nothing moves.
 5. The program reads environment variables only, not a `.env` file itself. Compose passes `.env` as today, and a dev script
    does so for local use. An empty variable means the default.
 6. Only real JPEG, PNG and WebP files are read. Python goes by the ending but reads by content, so a GIF, TIFF or AVIF
@@ -138,6 +138,8 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 18. When Infomaniak refuses `response_format` while several bricks are asked about at once, each retries without it; in Python
     some of them could fail.
 19. An upload is written to `photos/.upload-…` first and renamed when it is complete; leftovers go at the next start.
+20. Broken upload forms that no browser sends (a part without a name, a file name given twice, a body that ends within a
+    part's header) get another refusal than in Python. `NaN` in an AI's answer gives another error text.
 
 More found during the port are added here.
 

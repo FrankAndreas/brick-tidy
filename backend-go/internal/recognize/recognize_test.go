@@ -135,8 +135,8 @@ func TestBrickognizeTimeLimitAndErrorsHoldNoPath(t *testing.T) {
 	dir := t.TempDir()
 	crop := gray(t, filepath.Join(dir, "c.jpg"), 20, 10)
 	client := recognize.NewBrickognize(slow.URL)
-	if client.Timeout != time.Minute || recognize.NewBrickognizeSets("").Timeout != time.Minute ||
-		recognize.NewRebrickable("k").Timeout != 30*time.Second {
+	if client.Timeout != 30*time.Second || recognize.NewBrickognizeSets("").Timeout != 30*time.Second ||
+		recognize.NewRebrickable("k").Timeout != 15*time.Second {
 		t.Error(client.Timeout)
 	}
 	client.Timeout = 50 * time.Millisecond

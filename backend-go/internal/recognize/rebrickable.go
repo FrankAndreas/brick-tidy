@@ -12,21 +12,22 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/frankandreas/brick-tidy/backend-go/internal/standstill"
 )
 
 // RebrickableClient looks BrickLink part IDs up.
 type RebrickableClient struct {
 	URL     string
 	HTTP    *http.Client
-	Timeout time.Duration
+	Timeout time.Duration // without progress
 	key     string
 }
 
 // NewRebrickable asks Rebrickable with that API key.
 func NewRebrickable(key string) *RebrickableClient {
-	// Python allows 15 s for each read; this is for the whole request.
 	return &RebrickableClient{URL: "https://rebrickable.com/api/v3/lego/parts/", HTTP: noRedirect(),
-		Timeout: 30 * time.Second, key: key}
+		Timeout: 15 * time.Second, key: key}
 }
 
 // PartsFor gives the Rebrickable part numbers for a BrickLink part ID (e.g. 4073 is 6141), empty if there are none or
@@ -64,8 +65,8 @@ func (c *RebrickableClient) PartsFor(ctx context.Context, d *sql.DB, bricklinkID
 
 // ask is the request; ok is false when it failed.
 func (c *RebrickableClient) ask(ctx context.Context, bricklinkID string) (nums []string, ok bool) {
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
-	defer cancel()
+	ctx, watch, stop := standstill.Start(ctx, c.Timeout)
+	defer stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		c.URL+"?"+url.Values{"bricklink_id": {bricklinkID}}.Encode(), nil)
 	if err != nil {
@@ -77,7 +78,7 @@ func (c *RebrickableClient) ask(ctx context.Context, bricklinkID string) (nums [
 		return nil, false
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	body, err := io.ReadAll(io.LimitReader(watch.Reader(resp.Body), maxAnswer))
 	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, false
 	}
