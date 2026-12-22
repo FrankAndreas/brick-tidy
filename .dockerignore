@@ -7,3 +7,7 @@ data
 .git
 .deploy.env
 docs
+# development scripts of the Go port; the Python image copies scripts/
+scripts/go-dev.sh
+scripts/compare-vision.sh
+scripts/compare_vision.py
