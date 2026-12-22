@@ -11,3 +11,5 @@ docs
 scripts/go-dev.sh
 scripts/compare-vision.sh
 scripts/compare_vision.py
+scripts/dev-go.sh
+scripts/test-parity.sh
