@@ -21,11 +21,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/frankandreas/brick-tidy/backend-go/internal/standstill"
 )
 
 const (
-	// Python allows 30 s for each read; this is for the whole request.
-	brickognizeTimeout = time.Minute
+	brickognizeTimeout = 30 * time.Second // without progress
 	maxCandidates      = 5
 	maxAnswer          = 16 << 20
 )
@@ -71,15 +72,15 @@ type item struct {
 // sent.
 func askBrickognize(ctx context.Context, client *http.Client, to string, timeout time.Duration, paths []string,
 	kind string) ([]item, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	ctx, watch, stop := standstill.Start(ctx, timeout)
+	defer stop()
 	body, contentType, length, closeFiles, err := multipartBody(paths)
 	if err != nil {
 		return nil, err // our own file, not Brickognize
 	}
 	defer closeFiles()
 	failed := func(why any) error { return &Error{fmt.Sprintf("Brickognize request failed: %v", why)} }
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to, body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to, watch.Reader(body))
 	if err != nil {
 		return nil, failed("the URL is not valid")
 	}
@@ -92,15 +93,15 @@ func askBrickognize(ctx context.Context, client *http.Client, to string, timeout
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		return nil, failed(err)
+		return nil, failed(watch.Err(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, failed(resp.Status)
 	}
-	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	answer, err := io.ReadAll(io.LimitReader(watch.Reader(resp.Body), maxAnswer))
 	if err != nil {
-		return nil, failed(err)
+		return nil, failed(watch.Err(err))
 	}
 	var payload struct {
 		Items []map[string]json.RawMessage `json:"items"`
