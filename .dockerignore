@@ -13,3 +13,4 @@ scripts/compare-vision.sh
 scripts/compare_vision.py
 scripts/dev-go.sh
 scripts/test-parity.sh
+scripts/test-nas-update.sh

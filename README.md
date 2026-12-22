@@ -170,6 +170,8 @@ sorting hardware, multi-user accounts.
 - **Synology NAS:** the image CI publishes to `ghcr.io/frankandreas/brick-tidy`, with
   `docker-compose.nas.yml`, nightly auto-updates (`scripts/nas-update.sh`, with database backup and
   rollback) and `scripts/deploy-nas.sh` to deploy from a laptop. See [docs/deploy-nas.md](docs/deploy-nas.md).
+- **Go backend (trial):** the same app as a drop-in that needs much less memory, in `backend-go/`; the NAS
+  switches by one line, see [Trying the Go backend](docs/deploy-nas.md#trying-the-go-backend).
 - **Camera / HTTPS:** the file-input capture works over plain HTTP. For live camera preview or
   remote access, use HTTPS (Synology reverse proxy + Let's Encrypt, Tailscale, or mkcert).
 
