@@ -90,3 +90,11 @@ func TestBackupOfADamagedDatabaseFailsAndWritesNothing(t *testing.T) {
 		t.Errorf("%d bytes written", buf.Len())
 	}
 }
+
+func TestBackupAfterAKilledWriter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "brick_tidy.sqlite3")
+	killedWriter(t, path)
+	if got := projects(t, write(t, backupOf(t, path))); got != "Old" {
+		t.Errorf("projects %q", got)
+	}
+}

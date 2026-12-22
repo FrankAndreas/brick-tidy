@@ -84,6 +84,40 @@ func TestRestoreRefusesOtherFiles(t *testing.T) {
 	}
 }
 
+// killedWriter leaves a database with the project "Old" and the journal of a write that didn't finish, as a killed
+// process does: SQLite would apply it to whatever has the database's name.
+func killedWriter(t *testing.T, target string) {
+	t.Helper()
+	withProjects(t, target, "Old")
+	conn := open(t, target)
+	exec(t, conn, "PRAGMA cache_size = 1")
+	tx, err := conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for range 200 {
+		if _, err := tx.Exec("INSERT INTO projects (name, set_num) VALUES (hex(randomblob(200)), 'x')"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := map[string][]byte{}
+	for _, suffix := range []string{"", "-journal"} {
+		content, err := os.ReadFile(target + suffix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved[suffix] = content
+	}
+	tx.Rollback()
+	conn.Close()
+	for suffix, content := range saved {
+		if err := os.WriteFile(target+suffix, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestRestoreReplacesAndRemovesJournals(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "source.sqlite3")
 	withProjects(t, source, "Backup")
@@ -99,38 +133,7 @@ func TestRestoreReplacesAndRemovesJournals(t *testing.T) {
 				}
 			}
 		},
-		"one whose writer was killed": func(t *testing.T, target string) {
-			// The journal of a write that didn't finish, as a killed process leaves it: SQLite would apply it to
-			// whatever has the database's name
-			withProjects(t, target, "Old")
-			conn := open(t, target)
-			exec(t, conn, "PRAGMA cache_size = 1")
-			tx, err := conn.Begin()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer tx.Rollback()
-			for range 200 {
-				if _, err := tx.Exec("INSERT INTO projects (name, set_num) VALUES (hex(randomblob(200)), 'x')"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			saved := map[string][]byte{}
-			for _, suffix := range []string{"", "-journal"} {
-				content, err := os.ReadFile(target + suffix)
-				if err != nil {
-					t.Fatal(err)
-				}
-				saved[suffix] = content
-			}
-			tx.Rollback()
-			conn.Close()
-			for suffix, content := range saved {
-				if err := os.WriteFile(target+suffix, content, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-		},
+		"one whose writer was killed": killedWriter,
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -168,5 +171,40 @@ func TestRestoreTakesAnOlderVersionsDatabase(t *testing.T) {
 	open(t, target).Close()
 	if got := projects(t, target); got != "First" {
 		t.Errorf("projects %q", got)
+	}
+}
+
+func TestRestoreRefusesADatabaseBeingWritten(t *testing.T) {
+	t.Parallel() // it waits 5 s
+	source := filepath.Join(t.TempDir(), "source.sqlite3")
+	withProjects(t, source, "Backup")
+	target := filepath.Join(t.TempDir(), "brick_tidy.sqlite3")
+	withProjects(t, target, "Old")
+	tx, err := open(t, target).Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := restore(target, backupOf(t, source)); err == nil || !strings.Contains(err.Error(), "stop the app first") {
+		t.Errorf("error %v", err)
+	}
+	tx.Rollback()
+	if got := projects(t, target); got != "Old" {
+		t.Errorf("projects %q", got)
+	}
+}
+
+func TestRestoreRemovesWhatAKilledOneLeft(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "source.sqlite3")
+	withProjects(t, source, "Backup")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".brick-tidy-restore-123"), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore(filepath.Join(dir, "brick_tidy.sqlite3"), backupOf(t, source)); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); got != "brick_tidy.sqlite3" {
+		t.Errorf("the folder holds %q", got)
 	}
 }
