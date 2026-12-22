@@ -109,7 +109,7 @@ jobs:
 
   # The Go backend's image, published beside the Python one until it replaces it
   go-docker:
-    needs: go-test
+    needs: [test, go-test]
     runs-on: ubuntu-latest
     permissions:
       contents: read

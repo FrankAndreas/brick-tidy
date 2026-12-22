@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/mattn/go-sqlite3"
 )
 
 // Backup writes a consistent copy of the database at path to w, also while the server writes: SQLite's VACUUM INTO,
@@ -43,8 +45,18 @@ func Backup(ctx context.Context, path string, w io.Writer) error {
 }
 
 func vacuumInto(ctx context.Context, path, dest string) error {
-	// Read-only. An import holds the database for longer than a request would wait
-	conn, err := sql.Open("sqlite3", dsn(path, "mode=ro&_busy_timeout=60000"))
+	err := vacuum(ctx, "ro", path, dest)
+	var refused sqlite3.Error
+	if errors.As(err, &refused) && refused.Code == sqlite3.ErrReadonly {
+		// A killed app left half a write: SQLite must undo it before anyone can read, as the app does at its start
+		err = vacuum(ctx, "rw", path, dest)
+	}
+	return err
+}
+
+func vacuum(ctx context.Context, mode, path, dest string) error {
+	// An import holds the database for longer than a request would wait
+	conn, err := sql.Open("sqlite3", dsn(path, "mode="+mode+"&_busy_timeout=60000"))
 	if err != nil {
 		return err
 	}

@@ -149,6 +149,9 @@ func importCSV(ctx context.Context, tx *sql.Tx, t table, path string) (int, erro
 		// Without the context: with one, the driver starts a goroutine for every row. A context that ends rolls
 		// the transaction back, and the next row fails
 		if _, err := insert.Exec(values...); err != nil {
+			if ctx.Err() != nil { // the driver would say that the transaction is over
+				return 0, ctx.Err()
+			}
 			return 0, fmt.Errorf("row %d: %w", count+1, err)
 		}
 		count++
