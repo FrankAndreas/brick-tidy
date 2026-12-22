@@ -39,7 +39,7 @@ RUN curl -fsSL --retry 5 --retry-delay 30 -o /tmp/opencv.tar.gz \
         -DWITH_ITT=OFF -DWITH_VA=OFF \
         -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOCS=OFF -DBUILD_opencv_apps=OFF \
         -DBUILD_JAVA=OFF -DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=OFF -DOPENCV_PYTHON_SKIP_DETECTION=ON \
-    && cmake --build /tmp/build --parallel "${OPENCV_JOBS:-$(($(nproc) / 2))}" \
+    && cmake --build /tmp/build --parallel "${OPENCV_JOBS:-$((($(nproc) + 1) / 2))}" \
     && cmake --install /tmp/build \
     && rm -rf /tmp/build /tmp/opencv /tmp/opencv.tar.gz /opt/opencv/bin /opt/opencv/share
 
