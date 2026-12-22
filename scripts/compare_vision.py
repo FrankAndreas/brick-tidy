@@ -255,10 +255,14 @@ def compare(python_file, go_file, python_distances, go_distances):
         if "error" not in p:
             readable += 1
             same_ai += p["ai"] == g["ai"]
+            if p["ai"] != g["ai"]:
+                failures.append(f"{name}: the AI photo has other bytes")
         for i, (a, b) in enumerate(zip(p["boxes"], g["boxes"])):
             bricks += 1
             crops += 1
             same_crops += p["crops"][i] == g["crops"][i]
+            if p["crops"][i] != g["crops"][i]:
+                failures.append(f"{name} brick {i}: the crop has other bytes")
             if (a is None) != (b is None):
                 failures.append(f"{name} brick {i}: box {a} in Python, {b} in Go")
             elif a is not None:
@@ -277,7 +281,7 @@ def compare(python_file, go_file, python_distances, go_distances):
 
     a, b = json.loads(Path(python_distances).read_text()), json.loads(Path(go_distances).read_text())
     largest_distance = max(abs(x - y) for x, y in zip(a, b))
-    if len(a) != 1000 or len(b) != 1000 or largest_distance > DISTANCE_TOLERANCE:
+    if len(a) != 1000 or len(b) != 1000 or not largest_distance <= DISTANCE_TOLERANCE:
         failures.append(f"color distances: {len(a)}/{len(b)} values, largest difference {largest_distance}")
 
     for name in sorted(python):

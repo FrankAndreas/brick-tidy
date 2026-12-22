@@ -13,14 +13,26 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/frankandreas/brick-tidy/backend-go/internal/testimg"
 )
 
+// The same release as Python's wheel (opencv-python-headless 5.1.0.95 is OpenCV 5.1.0): an update there needs one in the
+// Dockerfile.
 func TestOpenCVIsPythonsVersion(t *testing.T) {
-	if got := Version(); got != "5.1.0" {
-		t.Errorf("OpenCV %s, want 5.1.0", got)
+	requirements := string(readFile(t, "../../../backend/requirements.txt"))
+	if want := "opencv-python-headless==" + Version() + "."; !strings.Contains(requirements, want) {
+		t.Errorf("OpenCV %s here, but backend/requirements.txt has no %s*", Version(), want)
+	}
+}
+
+// Without IPP, whose download may fail, OpenCV builds all the same, but some steps then run other code than Python's.
+func TestOpenCVHasIPPAsPythons(t *testing.T) {
+	if !regexp.MustCompile(`Intel IPP:\s+\d`).MatchString(BuildInformation()) {
+		t.Error("OpenCV was built without IPP")
 	}
 }
 

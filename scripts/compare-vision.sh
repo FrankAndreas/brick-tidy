@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compares the picture code in Go with Python's on the same invented photos: the number and order of bricks must match,
-# boxes may differ by 2 px, color channels by 3, color_distance by 0.05.
+# boxes may differ by 2 px, color channels by 3, color_distance by 0.05; crops and AI photos are the same bytes.
 #   scripts/compare-vision.sh [work folder]     (kept when given; otherwise a temporary one, removed afterwards)
 # Python runs in the released image (pinned, without network), Go through scripts/go-dev.sh.
 set -euo pipefail

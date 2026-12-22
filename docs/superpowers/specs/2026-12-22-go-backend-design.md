@@ -122,6 +122,10 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 7. A Brickognize item with a missing or `null` score counts as 0; Python answers `null` with a 500.
 8. A crop that can't be written (a full disk) fails the upload; Python ignores it and stores a crop that isn't there.
 9. A catalog colour that isn't six hex digits counts as no colour (no distance); Python answers with a 500.
+10. A picture of only 1 or 2 pixels is refused; Python reads it.
+11. Variable names must be in upper case, as in `.env.example`; Python takes any case.
+12. A catalog CSV with a word where a number belongs gives a 500 when that row is read; Python passes the word on for sets.
+    A `.csv.gz` with anything after its data is refused.
 
 More found during the port are added here.
 
