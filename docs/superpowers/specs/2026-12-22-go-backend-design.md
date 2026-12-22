@@ -120,6 +120,8 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 6. Only real JPEG, PNG and WebP files are read. Python goes by the ending but reads by content, so a GIF, TIFF or AVIF
    named `.jpg` works there; Go answers 415, as for any unreadable picture.
 7. A Brickognize item with a missing or `null` score counts as 0; Python answers `null` with a 500.
+8. A crop that can't be written (a full disk) fails the upload; Python ignores it and stores a crop that isn't there.
+9. A catalog colour that isn't six hex digits counts as no colour (no distance); Python answers with a 500.
 
 More found during the port are added here.
 
