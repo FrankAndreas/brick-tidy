@@ -379,7 +379,7 @@ ALLOWED = {
     "NaN in a body": (15, 500, 422, "Internal Server Error", "detail"),
     "half a surrogate pair": (15, 500, 201, "Internal Server Error", "\ufffd"),
     "identify: a GIF named .jpg": (6, 200, 415, "candidates", "Cannot read image"),
-    "upload: two pixels": (10, 201, 415, "detections", None),
+    "upload: two pixels": (10, 201, 415, "detections", "Cannot read image"),
     "identify: a null score": (7, 500, 200, "Internal Server Error", "candidates"),
     "identify: Brickognize answers a list": (17, 500, 200, "Internal Server Error", "Brickognize request failed"),
     "claude: redirected": (17, 200, 200, '"claude"', "Claude request failed"),
@@ -389,10 +389,15 @@ ALLOWED = {
     "malformed Range": (13, 400, 416, None, None),
     "range of another unit": (13, 400, 416, None, None),
     "two ranges": (13, 206, 206, None, None),
+    "range past the end": (13, 416, 416, None, "failed to overlap"),
+    "file: too many files": (20, 400, 400, "Too many files", "Too many fields"),
+    "files: too many files": (20, 400, 400, "Too many files", "Too many fields"),
+    "create refused 14": (15, 422, 400, "JSON decode error", "There was an error parsing the body"),
     "identify: AI answers NaN": (20, 500, 200, "Internal Server Error", "not valid JSON"),
     # not in the numbered list, but in the spec's "Stack": "FastAPI's /docs and /openapi.json go"
     "path /docs": ("Stack", 200, 404, None, "Not Found"),
     "path /openapi.json": ("Stack", 200, 404, None, "Not Found"),
+    "path /redoc": ("Stack", 200, 404, None, "Not Found"),
     "out of the folder and back": (13, 200, 404, None, "Not Found"),
 }
 
@@ -563,7 +568,7 @@ class Check:
                                           "<pydantic>" if detail else answer.get("text")))
         if step in ALLOWED:
             number, p_status, g_status, p_text, g_text = ALLOWED[step]
-            seen = [(python["status"], g_status), (go["status"], g_status)]
+            seen = [(python["status"], p_status), (go["status"], g_status)]
             fits = (python["status"] == p_status and go["status"] == g_status
                     and (p_text is None or p_text in json.dumps(python, ensure_ascii=False))
                     and (g_text is None or g_text in json.dumps(go, ensure_ascii=False)))

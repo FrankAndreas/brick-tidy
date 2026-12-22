@@ -374,7 +374,8 @@ int vision_open(const char *path, vision_photo **photo, vision_found *found, cha
     return guard(error, [&]() -> int {
         std::unique_ptr<vision_photo> p(new vision_photo);
         p->image = cv::imread(path, cv::IMREAD_COLOR);  // applies EXIF orientation
-        if (p->image.empty()) return VISION_UNREADABLE;
+        // The background's plane needs three points
+        if (p->image.total() < 3) return VISION_UNREADABLE;
         cv::Mat small;
         found->scale = shrink(p->image, small, kWorkSize, true);
         p->boxes = find_bricks(small);
