@@ -1,6 +1,6 @@
 # Brick Tidy's backend in Go: design
 
-Date: 2026-12-22 · Status: waiting for Andreas's approval · Size: **small, with a risky picture part** (go-migration skill)
+Date: 2026-12-22 · Status: approved (2026-12-22) · Size: **small, with a risky picture part** (go-migration skill)
 
 ## Why
 
