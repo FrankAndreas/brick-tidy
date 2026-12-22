@@ -527,8 +527,7 @@ class Check:
             for where, p, g in _differences(x, y):
                 differences.setdefault(where, (p, g))
         for where, (p, g) in differences.items():
-            key = f"request to a service: {where}"
-            self.note(key, f"Python {_short(p)} / Go {_short(g)} (first at step {step!r})")
+            self.finding(step, f"request to a service: {where}", p, g)
 
     def answer(self, backend, status, pairs, body):
         folder, headers = backend.data, {}
