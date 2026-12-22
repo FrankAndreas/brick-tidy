@@ -15,8 +15,10 @@ type Config struct {
 	// The AI asked when Brickognize is unsure about a set or a part: "infomaniak", "claude" or "none". Empty:
 	// Infomaniak if its token is set, else Claude if its key is set.
 	AIProvider, InfomaniakToken, InfomaniakProductID, AIModel, AnthropicKey, ClaudeModel string
-	ConfidenceThreshold                                                                  float64
-	DataDir, FrontendDir                                                                 string
+	// AnthropicBaseURL is ANTHROPIC_BASE_URL, which Python's Anthropic SDK reads itself. Empty: Anthropic's.
+	AnthropicBaseURL     string
+	ConfidenceThreshold  float64
+	DataDir, FrontendDir string
 }
 
 // Load reads the variables through getenv (os.Getenv).
@@ -36,6 +38,7 @@ func Load(getenv func(string) string) (Config, error) {
 		InfomaniakProductID: get("INFOMANIAK_AI_PRODUCT_ID", ""),
 		AIModel:             get("AI_MODEL", "google/gemma-4-31B-it"), // Infomaniak's model
 		AnthropicKey:        get("ANTHROPIC_API_KEY", ""),
+		AnthropicBaseURL:    get("ANTHROPIC_BASE_URL", ""),
 		ClaudeModel:         get("CLAUDE_MODEL", "claude-opus-5-5"),
 		DataDir:             filepath.Clean(get("DATA_DIR", "data")),
 		FrontendDir:         filepath.Clean(get("FRONTEND_DIR", "frontend")),
