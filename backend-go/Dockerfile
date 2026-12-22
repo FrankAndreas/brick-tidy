@@ -1,5 +1,6 @@
-# Built from the repository root (CI builds every image with context "."):
-#   docker build -f backend-go/Dockerfile --target dev .
+# The Go backend's image. Built from the repository root (CI builds every image with context "."):
+#   docker build -f backend-go/Dockerfile .                  the app
+#   docker build -f backend-go/Dockerfile --target dev .     the toolchain, for scripts/go-dev.sh
 #
 # Stage "opencv": OpenCV built from source, static, with only what the picture code needs. Python's wheel is the same
 # release with the same CPU baseline, dispatch, IPP and codec libraries, so both find the same bricks. It depends on
@@ -51,3 +52,42 @@ ENV PKG_CONFIG_PATH=/opt/opencv/lib/pkgconfig
 # Cache folder for the named volume scripts/go-dev.sh mounts; writable for whichever user the container runs as
 # (a new volume takes over this folder's permissions)
 RUN mkdir -m 1777 /go-cache
+
+# Stage "build": the program, with OpenCV and SQLite linked in.
+FROM dev AS build
+WORKDIR /src
+COPY backend-go/go.mod backend-go/go.sum ./
+RUN go mod download
+COPY backend-go/cmd cmd
+COPY backend-go/internal internal
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /brick-tidy ./cmd/brick-tidy
+
+# Stage "runtime" (the default): the program and the frontend.
+FROM debian:trixie-slim AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /brick-tidy /usr/local/bin/brick-tidy
+COPY frontend /app/frontend
+
+# Runs as an unprivileged user; compose files may choose another one (PUID/PGID)
+# as long as it owns the data folder.
+RUN groupadd -g 1000 app && useradd -u 1000 -g app -M -d /data app \
+    && mkdir /data && chown app:app /data
+
+# GOMEMLIMIT: the garbage collector keeps Go's share small. MALLOC_ARENA_MAX: glibc keeps freed memory of OpenCV in
+# two arenas instead of eight per core.
+ENV DATA_DIR=/data \
+    FRONTEND_DIR=/app/frontend \
+    GOMEMLIMIT=64MiB \
+    MALLOC_ARENA_MAX=2
+VOLUME /data
+EXPOSE 8080
+USER 1000:1000
+WORKDIR /app
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD ["brick-tidy", "healthcheck"]
+ENTRYPOINT ["brick-tidy"]
+CMD ["serve"]

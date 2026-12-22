@@ -22,6 +22,23 @@ updates:
     assignees:
       - "FrankAndreas"
 
+  # Go backend dependencies
+  - package-ecosystem: "gomod"
+    directory: "/backend-go"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # Wait a few days after a release before proposing it
+    cooldown:
+      default-days: 3
+      semver-major-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "backend"
+    commit-message:
+      prefix: "chore(backend-go)"
+
   # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -39,7 +56,9 @@ updates:
 
   # Docker
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/"
+      - "/backend-go"
     schedule:
       interval: "weekly"
     # Wait a few days after a release before proposing it

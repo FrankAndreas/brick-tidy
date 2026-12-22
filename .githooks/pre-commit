@@ -35,3 +35,14 @@ if [ -n "$pyfiles" ]; then
     # shellcheck disable=SC2086
     python3 -c "import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]" $pyfiles
 fi
+# Go runs in the dev container; skipped until scripts/go-dev.sh has built its image once, which takes a while
+if changed '^backend-go/'; then
+    if docker image inspect brick-tidy-go-dev >/dev/null 2>&1; then
+        step "backend-go format and vet"
+        GO_DIR=backend-go scripts/go-dev.sh sh -c 'unformatted="$(gofmt -l .)"
+            [ -z "$unformatted" ] || { echo "not gofmt-ed: $unformatted"; exit 1; }
+            go vet ./...'
+    else
+        echo "pre-commit: no brick-tidy-go-dev image, backend-go skipped (CI runs it)"
+    fi
+fi
