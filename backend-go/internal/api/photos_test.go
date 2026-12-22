@@ -902,3 +902,31 @@ func TestAtMostFourRequestsAtOnce(t *testing.T) {
 		t.Error(len(detections), most)
 	}
 }
+
+func TestPhotosCanBeReadByOthersAndCutOffUploadsGo(t *testing.T) {
+	c := newClient(t)
+	project := c.newProject()
+	body, contentType := form(t, file("file", "a.jpg", smallPhoto(t)))
+	if w := c.do(http.MethodPost, "/api/projects/"+id(project)+"/photos", string(body), "Content-Type", contentType); w.Code != http.StatusCreated {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	photos := c.server.Config.PhotosDir()
+	saved, _ := filepath.Glob(filepath.Join(photos, "*", "*.jpg"))
+	if len(saved) != 1 {
+		t.Fatalf("photos %v", saved)
+	}
+	if info, err := os.Stat(saved[0]); err != nil || info.Mode().Perm() != 0o644 {
+		t.Errorf("mode %v, error %v", info.Mode(), err)
+	}
+	cutOff := filepath.Join(photos, ".upload-123")
+	if err := os.WriteFile(cutOff, []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.server.RemoveCutOffUploads()
+	if _, err := os.Stat(cutOff); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the cut-off upload is still there: %v", err)
+	}
+	if _, err := os.Stat(saved[0]); err != nil {
+		t.Errorf("a saved photo is gone: %v", err)
+	}
+}

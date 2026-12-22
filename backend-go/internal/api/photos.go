@@ -310,6 +310,16 @@ type upload struct {
 	path    string
 }
 
+// RemoveCutOffUploads removes what uploads left behind that were running when the app was killed; for the start.
+func (s *Server) RemoveCutOffUploads() {
+	left, _ := filepath.Glob(filepath.Join(s.Config.PhotosDir(), ".upload-*"))
+	for _, name := range left {
+		if err := os.Remove(name); err != nil {
+			slog.Warn("removing a cut-off upload", "error", err)
+		}
+	}
+}
+
 // uploadPhoto finds and recognizes the bricks of a photo. Once the photo has arrived, the work is finished and saved
 // even if the phone has left.
 func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
@@ -381,7 +391,8 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	photo := upload{project: p, kind: kind, path: filepath.Join(photoDir, uuidHex()+suffix)}
-	if err := os.Rename(file.path, photo.path); err != nil {
+	// CreateTemp's files are the user's alone; Python's photos can be read by others too (a backup of the NAS)
+	if err := errors.Join(os.Chmod(file.path, 0o644), os.Rename(file.path, photo.path)); err != nil {
 		fail(w, r, err)
 		return
 	}
