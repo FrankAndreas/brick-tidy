@@ -126,6 +126,12 @@ image keep it as a cached layer. If that build fails, the fallback is Debian's `
 11. Variable names must be in upper case, as in `.env.example`; Python takes any case.
 12. A catalog CSV with a word where a number belongs gives a 500 when that row is read; Python passes the word on for sets.
     A `.csv.gz` with anything after its data is refused.
+13. Files: a malformed `Range` is a 416 (Python: 400), several ranges at once are laid out differently, a path that leaves the
+    folder and comes back (`photos/../photos/…`) is a 404, and symlinks with an absolute target aren't followed.
+14. A JSON body over 1 MiB gets a 413; Python has no limit.
+15. Odd JSON: `NaN`, `1e400` or a body that isn't UTF-8 gets a 422, and half of a surrogate pair in a name is stored as `U+FFFD`.
+    Python answers most of these with a 500.
+16. JSON answers write `<`, `>` and `&` as `\u003c` and so on. The values are the same.
 
 More found during the port are added here.
 
