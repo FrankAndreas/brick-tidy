@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/frankandreas/brick-tidy/backend-go/internal/catalog"
 	"github.com/frankandreas/brick-tidy/backend-go/internal/config"
 	"github.com/frankandreas/brick-tidy/backend-go/internal/db"
+	"github.com/frankandreas/brick-tidy/backend-go/internal/recognize"
 )
 
 // client is conftest.py's: a fresh data folder with the fixture catalog, and the repository's frontend.
@@ -18,6 +20,7 @@ type client struct {
 	t       *testing.T
 	server  *Server
 	handler http.Handler
+	*services
 }
 
 func newClient(t *testing.T) *client {
@@ -32,7 +35,8 @@ func newClient(t *testing.T) *client {
 		t.Fatal(err)
 	}
 	server := &Server{Config: cfg, DB: d}
-	return &client{t: t, server: server, handler: server.Handler()}
+	services := fakeServices(t, server)
+	return &client{t: t, server: server, handler: server.Handler(), services: services}
 }
 
 // do sends a request; headers come as name, value pairs. A body is JSON unless a header says otherwise.
@@ -92,4 +96,72 @@ func (c *client) newProject() object {
 		c.t.Fatal(w.Code, w.Body.String())
 	}
 	return decode[object](c.t, w)
+}
+
+// services are conftest.py's fake Brickognize, Brickognize sets and Rebrickable; tests may change what they answer.
+type services struct {
+	sync.Mutex
+	url         string
+	brickognize struct {
+		status      int
+		items, body string
+	}
+	brickognizeSets string
+	rebrickable     map[string][]string // BrickLink ID to Rebrickable part numbers
+	before          func()              // runs before each answer to a part request
+}
+
+func fakeServices(t *testing.T, server *Server) *services {
+	s := &services{brickognizeSets: `[{"id": "1234-1", "name": "Test House", "type": "set", "score": 0.7}]`,
+		rebrickable: map[string][]string{}}
+	s.brickognize.status = 200
+	s.brickognize.items = `[{"id": "3002", "name": "Brick 2 x 3", "type": "part", "score": 0.4},
+		{"id": "3001", "name": "Brick 2 x 4", "type": "part", "score": 0.9},
+		{"id": "fig-1", "name": "Some Minifig", "type": "fig", "score": 0.95}]`
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		s.Lock()
+		before := s.before
+		s.Unlock()
+		if before != nil && r.URL.Path == "/predict/" {
+			before()
+		}
+		s.Lock()
+		defer s.Unlock()
+		switch r.URL.Path {
+		case "/predict/":
+			if !strings.Contains(string(data), `name="query_image"`) {
+				t.Error("no query_image")
+			}
+			w.WriteHeader(s.brickognize.status)
+			if s.brickognize.body != "" {
+				_, _ = io.WriteString(w, s.brickognize.body)
+				return
+			}
+			_, _ = io.WriteString(w, `{"listing_id": "x", "items": `+s.brickognize.items+`}`)
+		case "/predict/sets/":
+			_, _ = io.WriteString(w, `{"items": `+s.brickognizeSets+`}`)
+		default:
+			results := []map[string]string{}
+			for _, num := range s.rebrickable[r.URL.Query().Get("bricklink_id")] {
+				results = append(results, map[string]string{"part_num": num})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+		}
+	}))
+	t.Cleanup(fake.Close)
+	s.url = fake.URL
+	server.Recognizer = recognize.NewBrickognize(fake.URL + "/predict/")
+	server.Sets = &recognize.SetIdentifier{Brickognize: recognize.NewBrickognizeSets(fake.URL + "/predict/sets/"),
+		Threshold: 0.5}
+	rebrickable := recognize.NewRebrickable("key")
+	rebrickable.URL = fake.URL + "/api/v3/lego/parts/"
+	server.Rebrickable = rebrickable
+	return s
+}
+
+func (s *services) set(change func()) {
+	s.Lock()
+	defer s.Unlock()
+	change()
 }

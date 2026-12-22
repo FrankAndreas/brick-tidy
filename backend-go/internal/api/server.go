@@ -10,12 +10,18 @@ import (
 
 	"github.com/frankandreas/brick-tidy/backend-go/internal/catalog"
 	"github.com/frankandreas/brick-tidy/backend-go/internal/config"
+	"github.com/frankandreas/brick-tidy/backend-go/internal/recognize"
 )
 
 // Server holds what the routes work on.
 type Server struct {
 	Config config.Config
 	DB     *sql.DB
+	// The services asked about photos. Fallback (the AI) and Rebrickable are nil when off.
+	Recognizer  recognize.Parts
+	Fallback    recognize.PartFallback
+	Sets        recognize.Sets
+	Rebrickable recognize.Rebrickable
 }
 
 // route is one of the API's paths; "{name}" stands for one segment, read with r.PathValue.
@@ -32,6 +38,7 @@ func (s *Server) Handler() http.Handler {
 	routes := []route{
 		{"GET", "/api/status", s.status},
 		{"GET", "/api/sets", s.searchSets},
+		{"POST", "/api/sets/identify", s.identifySet},
 		{"GET", "/api/sets/{set_num}", s.getSet},
 		{"GET", "/api/colors", s.listColors},
 		{"GET", "/api/viewer", s.viewer},
@@ -44,6 +51,11 @@ func (s *Server) Handler() http.Handler {
 		{"GET", "/api/projects/{project_id}/parts", s.listParts},
 		{"POST", "/api/projects/{project_id}/parts", s.addPart},
 		{"DELETE", "/api/projects/{project_id}/parts/{part_id}", s.deletePart},
+		{"POST", "/api/projects/{project_id}/photos", s.uploadPhoto},
+		{"GET", "/api/projects/{project_id}/detections", s.listDetections},
+		{"GET", "/api/projects/{project_id}/photos", s.listPhotos},
+		{"POST", "/api/detections/{detection_id}/confirm", s.confirmDetection},
+		{"POST", "/api/detections/{detection_id}/reject", s.rejectDetection},
 	}
 	patterns := make([]*regexp.Regexp, len(routes))
 	for i, route := range routes {
