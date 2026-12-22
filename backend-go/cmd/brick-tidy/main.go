@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,10 +23,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/frankandreas/brick-tidy/backend-go/internal/ai"
 	"github.com/frankandreas/brick-tidy/backend-go/internal/api"
 	"github.com/frankandreas/brick-tidy/backend-go/internal/catalog"
 	"github.com/frankandreas/brick-tidy/backend-go/internal/config"
 	"github.com/frankandreas/brick-tidy/backend-go/internal/db"
+	"github.com/frankandreas/brick-tidy/backend-go/internal/recognize"
 )
 
 const port = "8080"
@@ -90,12 +93,35 @@ func serve(ctx context.Context, cfg config.Config) error {
 			return err
 		}
 	}
+	server, err := newServer(cfg, d, slog.Default())
+	if err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", ":"+port)
 	if err != nil {
 		return err
 	}
 	slog.Info("Brick Tidy listening", "port", port, "data", cfg.DataDir)
-	return serveUntil(ctx, listener, (&api.Server{Config: cfg, DB: d}).Handler())
+	return serveUntil(ctx, listener, server.Handler())
+}
+
+// newServer is main.py's choice of the services; the AI's is logged.
+func newServer(cfg config.Config, d *sql.DB, log *slog.Logger) (*api.Server, error) {
+	client, err := ai.New(cfg, log)
+	if err != nil {
+		return nil, err
+	}
+	sets := &recognize.SetIdentifier{Brickognize: recognize.NewBrickognizeSets(cfg.BrickognizeSetsURL),
+		Threshold: cfg.ConfidenceThreshold}
+	server := &api.Server{Config: cfg, DB: d, Recognizer: recognize.NewBrickognize(cfg.BrickognizeURL), Sets: sets}
+	if client != nil {
+		sets.AI = &recognize.AISets{AI: client}
+		server.Fallback = &recognize.AIParts{AI: client}
+	}
+	if cfg.RebrickableAPIKey != "" {
+		server.Rebrickable = recognize.NewRebrickable(cfg.RebrickableAPIKey)
+	}
+	return server, nil
 }
 
 // serveUntil answers the listener's requests until ctx ends. Then it takes no more and waits for those running, as

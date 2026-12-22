@@ -4,25 +4,3 @@
 test_compare_ai.py::test_export_takes_confirmed_unsure_bricks
 test_compare_ai.py::test_run_scores_both_jobs
 test_compare_ai.py::test_bad_price_is_a_usage_error
-
-# Areas that aren't ported yet; empty before the Go backend is proven against Python.
-test_api.py::test_bricklink_id_is_mapped_to_set_part_via_mold_relationship
-test_api.py::test_confirm_build_detection_then_reject
-test_api.py::test_identify_set_from_photos
-test_api.py::test_identify_set_limits_photo_count
-test_api.py::test_list_pending_detections
-test_api.py::test_pile_detection_is_recorded_as_found
-test_api.py::test_pile_photos_mark_wanted_bricks
-test_api.py::test_recognizer_failure_still_creates_reviewable_detection
-test_api.py::test_red_brick_is_not_wanted_once_all_red_ones_are_present
-test_api.py::test_rejects_non_image_upload
-test_api.py::test_rejects_unreadable_image
-test_api.py::test_suggestion_follows_measured_color
-test_api.py::test_suggestion_maps_to_printed_set_part
-test_api.py::test_unknown_bricklink_id_is_resolved_via_rebrickable
-test_api.py::test_upload_recognizes_and_suggests_in_set_candidate
-test_api.py::test_upload_with_several_bricks_creates_one_detection_per_crop
-test_api.py::test_without_color_the_suggestion_prefers_a_missing_color
-test_part_fallback.py::test_brickognize_down_claude_answers
-test_part_fallback.py::test_confident_brickognize_does_not_ask_claude
-test_part_fallback.py::test_unsure_brickognize_asks_claude_with_set_parts
