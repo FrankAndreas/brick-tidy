@@ -386,9 +386,9 @@ ALLOWED = {
     "a word where a number belongs": (12, 200, 500, "word", "Internal Server Error"),
     "upload: a colour that is no colour": (9, 500, 201, "Internal Server Error", "detections"),
     "detections: a colour that is no colour": (9, 500, 200, "Internal Server Error", "crop_url"),
-    "malformed Range": (13, 400, 416, None, None),
-    "range of another unit": (13, 400, 416, None, None),
-    "two ranges": (13, 206, 206, None, None),
+    "malformed Range": (13, 400, 416, "ange", "invalid range"),
+    "range of another unit": (13, 400, 416, "Only support bytes range", "invalid range"),
+    "two ranges": (13, 206, 206, "multipart/byteranges", "multipart/byteranges"),
     "range past the end": (13, 416, 416, None, "failed to overlap"),
     "file: too many files": (20, 400, 400, "Too many files", "Too many fields"),
     "files: too many files": (20, 400, 400, "Too many files", "Too many fields"),
@@ -569,7 +569,7 @@ class Check:
         if step in ALLOWED:
             number, p_status, g_status, p_text, g_text = ALLOWED[step]
             seen = [(python["status"], p_status), (go["status"], g_status)]
-            fits = (python["status"] == p_status and go["status"] == g_status
+            fits = (python != go and python["status"] == p_status and go["status"] == g_status
                     and (p_text is None or p_text in json.dumps(python, ensure_ascii=False))
                     and (g_text is None or g_text in json.dumps(go, ensure_ascii=False)))
             if fits:

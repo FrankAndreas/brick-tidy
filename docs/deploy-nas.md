@@ -71,7 +71,8 @@ sudo docker-compose up -d
 4. starts the new version and waits until it is healthy,
 5. if it doesn't get healthy within 5 minutes, puts the previous image and the database from step 3
    back and fails, so that you get the mail. That version isn't installed again; the next one
-   published is.
+   published is. (If Docker can't start the new container at all, the cause may be the NAS, e.g. a
+   port in use, so that is tried again every night, with a mail each time.)
 
 All of it is logged to `logs/update.log`. The app is down while the backup and the start run (a
 minute or so on a NAS). An update that was cut off (a power cut, a stopped task) is finished or
@@ -143,6 +144,8 @@ There is a second image with the same app written in Go, which needs much less m
 `.env` and page as the Python one, so you can switch in both directions and keep everything.
 
 **Before the switch**
+- The package `brick-tidy/backend-go` must be public on GitHub, like the Python one. Until then the
+  script ends with "docker pull failed" and changes nothing.
 - Put the current `scripts/nas-update.sh` into the app folder (`scripts/deploy-nas.sh` does that). An
   older one doesn't notice a changed image name.
 - Run it once and see it end with "Up to date" or "Update complete".

@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+# On main one run after the other, so that an older commit's images never become "latest" last
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -161,7 +168,11 @@ jobs:
           build-args: OPENCV_JOBS=${{ steps.cpu.outputs.cores }}
           load: true
           tags: brick-tidy-go:ci
-          cache-from: type=gha,scope=go-opencv
+          # The finished image has a cache too: without a change it stays the same image, and the NAS has nothing to install
+          cache-from: |
+            type=gha,scope=go-opencv
+            type=gha,scope=go-image
+          cache-to: type=gha,scope=go-image
       - name: Smoke test
         run: |
           mkdir data && sudo chown 1000:1000 data
