@@ -373,6 +373,7 @@ broken_go() { # never healthy, after it has changed the database
     says "failed here before"
     same "the next night: no restart" "$(restarts)" "$before"
     same "the next night: no new backup" "$(backups)" 1
+    same "the broken one is kept under its own name" "$(docker image ls -q "$(repo go):broken" | wc -l)" 1
     named "$(repo go):latest" python
     update
     exits 0 "the night after: "
@@ -392,6 +393,7 @@ broken_go() { # never healthy, after it has changed the database
     healthy
     same "projects" "$(projects)" "Annika Late Next"
     same "the broken one is forgotten" "$(find "$app/db-backups" -name FAILED-IMAGE.txt | wc -l)" 0
+    same "and its image has no name left" "$(docker image ls -q "$(repo go):broken" | wc -l)" 0
     nothing_left
 }
 

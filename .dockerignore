@@ -10,6 +10,9 @@ docs
 # development scripts of the Go port; the Python image copies scripts/
 scripts/go-dev.sh
 scripts/compare-vision.sh
+scripts/contract-check.sh
+scripts/contract_session.py
+scripts/measure-memory.sh
 scripts/compare_vision.py
 scripts/dev-go.sh
 scripts/test-parity.sh

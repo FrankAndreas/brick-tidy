@@ -326,6 +326,11 @@ read_marker() {
     was_running=$(sed -n 's/^was_running=//p' "$marker")
 }
 next_step() { mv -f "$marker" "$1" && sync && marker=$1; }
+forget_failed_image() {
+    rm -f "$FAILED_IMAGE"
+    # The name it was kept under, if it was; the image itself goes with it
+    docker rmi "$(tagged "$image" broken)" >/dev/null 2>&1
+}
 update_is_over() {
     [ -n "$marker" ] || return 0
     rm -f "$marker" && sync
@@ -450,7 +455,7 @@ finish_cut_off_update() {
                 log "The version from before runs and is healthy: nothing to undo"
             else
                 log "The new version is healthy: the update had succeeded"
-                rm -f "$FAILED_IMAGE"
+                forget_failed_image
             fi
             update_is_over
             return 0
@@ -514,7 +519,7 @@ install_update() {
         roll_back "app not healthy after ${HEALTH_TIMEOUT}s (status: ${status:-unknown})"
     fi
     update_is_over
-    rm -f "$FAILED_IMAGE"
+    forget_failed_image
 }
 
 # Runs one of the two functions above so that Ctrl-C, a closed terminal or a
