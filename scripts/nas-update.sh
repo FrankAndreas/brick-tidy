@@ -329,7 +329,7 @@ next_step() { mv -f "$marker" "$1" && sync && marker=$1; }
 forget_failed_image() {
     rm -f "$FAILED_IMAGE"
     # The name it was kept under, if it was; the image itself goes with it
-    docker rmi "$(tagged "$image" broken)" >/dev/null 2>&1
+    docker rmi "$(tagged "$image" broken)" >/dev/null 2>&1 || true
 }
 update_is_over() {
     [ -n "$marker" ] || return 0
