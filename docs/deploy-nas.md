@@ -135,13 +135,6 @@ sudo rm -f db-backups/UNDO-FAILED.txt
 
 Re-enable the task once a fixed version is published.
 
-## The two image names
-
-The same image is published as `ghcr.io/frankandreas/brick-tidy` and, for a while, as
-`ghcr.io/frankandreas/brick-tidy/backend-go`, its name while the Go version was on trial. Use the
-first one; the second will no longer be updated one day. To change it, edit the `image` line in
-`compose.yaml` and run `nas-update.sh` (it says "Up to date" if both names are the same version).
-
 ## The way back to Python
 
 Until December 2026 the app was written in Python. The last Python version stays available and uses
