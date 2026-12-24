@@ -122,16 +122,17 @@ func dsn(path, options string) string {
 }
 
 // Open opens the database at path, makes its folder and brings it up to date. There is one connection, which takes
-// the requests in turn: inside a transaction use only the transaction. Foreign keys are on and a writer waits 5 s for
-// another process, as in Python. The journal mode stays as it is, and "synchronous" stays FULL, SQLite's default, which
-// the Go driver would otherwise lower.
+// the requests in turn: inside a transaction use only the transaction. Foreign keys are on. It waits up to a minute
+// for another process: the end of a catalog import can lock the database for more than Python's 5 s on a NAS. The
+// journal mode stays as it is, and "synchronous" stays FULL, SQLite's default, which the Go driver would otherwise
+// lower.
 func Open(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("db: %w", err)
 	}
 	// _txlock: a transaction takes the write lock when it begins, so it waits for another process (an import) then
 	// instead of failing at its first write
-	conn, err := sql.Open("sqlite3", dsn(path, "_foreign_keys=on&_busy_timeout=5000&_synchronous=FULL&_txlock=immediate"))
+	conn, err := sql.Open("sqlite3", dsn(path, "_foreign_keys=on&_busy_timeout=60000&_synchronous=FULL&_txlock=immediate"))
 	if err != nil {
 		return nil, fmt.Errorf("db: %w", err)
 	}
