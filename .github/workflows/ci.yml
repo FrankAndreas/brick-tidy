@@ -16,84 +16,19 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
       # The frontend has no build tooling: a syntax check, as .githooks/pre-commit does
-      - run: for f in ../frontend/*.js; do node --check "$f"; done
-
-  docker:
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/frankandreas/brick-tidy
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - name: Build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          tags: brick-tidy:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Smoke test
-        run: |
-          mkdir data && sudo chown 1000:1000 data
-          docker run -d --name smoke -v "$PWD/data:/data" brick-tidy:ci
-          for i in $(seq 30); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' smoke)
-            [ "$status" = healthy ] && break
-            sleep 2
-          done
-          docker logs smoke
-          [ "$status" = healthy ] || { echo "Container not healthy: $status"; exit 1; }
-          docker exec smoke python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8080/').status)"
-          docker rm -f smoke
-      - name: Log in to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push latest and commit tag
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          for tag in latest "sha-${GITHUB_SHA::7}"; do
-            docker tag brick-tidy:ci "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
-          done
-
-  go-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      # Every Python test has its Go test, or is listed as not ported
-      - run: scripts/test-parity.sh
+      - run: for f in frontend/*.js; do node --check "$f"; done
       - uses: docker/setup-buildx-action@v4
       - id: cpu
         run: echo "cores=$(nproc)" >> "$GITHUB_OUTPUT"
-      # OpenCV, compiled from source, has its own cache scope: built here once, reused below and by go-docker. Its
+      # OpenCV, compiled from source, has its own cache scope: built here once, reused below and by docker. Its
       # build argument is part of the cache key, so every build passes the same
       - name: Build OpenCV
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: backend-go/Dockerfile
           target: opencv
           build-args: OPENCV_JOBS=${{ steps.cpu.outputs.cores }}
           cache-from: type=gha,scope=go-opencv
@@ -102,7 +37,6 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: backend-go/Dockerfile
           target: dev
           build-args: OPENCV_JOBS=${{ steps.cpu.outputs.cores }}
           load: true
@@ -110,15 +44,15 @@ jobs:
           cache-from: type=gha,scope=go-opencv
       - name: Format, vet and race tests
         run: |
-          docker run --rm -v "$PWD":/src -w /src/backend-go -e GOFLAGS=-buildvcs=false brick-tidy-go-dev \
+          docker run --rm -v "$PWD":/src -w /src/backend -e GOFLAGS=-buildvcs=false brick-tidy-go-dev \
             sh -c 'unformatted="$(gofmt -l .)"; [ -z "$unformatted" ] || { echo "not gofmt-ed: $unformatted"; exit 1; }
                    go vet ./... && go test -race ./...'
 
-  # The NAS's update script with real containers of both backends (both images built here): updates, the switch in
-  # both directions, undoing a broken one, finishing one that was cut off, quiet nights (scripts/test-nas-update.sh)
+  # The NAS's update script with real containers of this version and the last Python one: updates, the switch in both
+  # directions, undoing a broken one, finishing one that was cut off, quiet nights (scripts/test-nas-update.sh)
   nas-update:
     name: Update script (${{ matrix.part }})
-    needs: go-test # which fills the OpenCV cache
+    needs: test # which fills the OpenCV cache
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -130,31 +64,30 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - id: cpu
         run: echo "cores=$(nproc)" >> "$GITHUB_OUTPUT"
-      - name: Build the Go image
+      - name: Build the image
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: backend-go/Dockerfile
           build-args: OPENCV_JOBS=${{ steps.cpu.outputs.cores }}
           load: true
           tags: brick-tidy-go:nas-update
           cache-from: type=gha,scope=go-opencv
-      # The test builds the Python image itself, with the default builder, which sees local images
+      # The test builds its images on top of others with the default builder, which sees local images
       - run: docker buildx use default
       - run: scripts/test-nas-update.sh
         env:
           PART: ${{ matrix.part }}
           GO_IMAGE: brick-tidy-go:nas-update
 
-  # The Go backend's image, published beside the Python one until it replaces it
-  go-docker:
-    needs: [test, go-test, nas-update]
+  # The image, published under two names: brick-tidy, and brick-tidy/backend-go until no NAS names that one any more
+  docker:
+    needs: [test, nas-update]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/frankandreas/brick-tidy/backend-go
+      IMAGES: ghcr.io/frankandreas/brick-tidy ghcr.io/frankandreas/brick-tidy/backend-go
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -164,10 +97,9 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: backend-go/Dockerfile
           build-args: OPENCV_JOBS=${{ steps.cpu.outputs.cores }}
           load: true
-          tags: brick-tidy-go:ci
+          tags: brick-tidy:ci
           # The finished image has a cache too: without a change it stays the same image, and the NAS has nothing to install
           cache-from: |
             type=gha,scope=go-opencv
@@ -176,7 +108,7 @@ jobs:
       - name: Smoke test
         run: |
           mkdir data && sudo chown 1000:1000 data
-          docker run -d --name smoke -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" brick-tidy-go:ci
+          docker run -d --name smoke -p 127.0.0.1:8080:8080 -v "$PWD/data:/data" brick-tidy:ci
           for i in $(seq 30); do
             status=$(docker inspect -f '{{.State.Health.Status}}' smoke)
             [ "$status" = healthy ] && break
@@ -184,19 +116,9 @@ jobs:
           done
           docker logs smoke
           [ "$status" = healthy ] || { echo "Container not healthy: $status"; exit 1; }
-          # The image has neither curl nor Python: the page is fetched through the published port
+          # The image has no curl: the page is fetched through the published port
           curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
           docker rm -f smoke
-      # Both backends get the same requests (scripts/contract-check.sh); Python's image from the docker job's cache
-      - name: Build the Python image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          tags: brick-tidy:ci
-          cache-from: type=gha
-      - name: Contract check
-        run: PYTHON_IMAGE=brick-tidy:ci GO_IMAGE=brick-tidy-go:ci scripts/contract-check.sh
       - name: Log in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v4
@@ -207,14 +129,16 @@ jobs:
       - name: Push latest and commit tag
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          for tag in latest "sha-${GITHUB_SHA::7}"; do
-            docker tag brick-tidy-go:ci "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
+          for image in $IMAGES; do
+            for tag in latest "sha-${GITHUB_SHA::7}"; do
+              docker tag brick-tidy:ci "$image:$tag"
+              docker push "$image:$tag"
+            done
           done
 
   # Merge Dependabot patch and minor updates once all jobs above pass; majors stay manual
   dependabot-automerge:
-    needs: [test, docker, go-test, nas-update, go-docker]
+    needs: [test, nas-update, docker]
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:

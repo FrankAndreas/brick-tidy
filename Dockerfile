@@ -1,35 +1,93 @@
-# Build stage: install the dependencies into a virtual environment.
-FROM python:3.15-slim AS build
-RUN python -m venv /opt/venv
-COPY backend/requirements.txt /tmp/requirements.txt
-RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
-    && /opt/venv/bin/pip uninstall -y pip
+# The app: the Go backend with the frontend.
+#   docker build .                  the app
+#   docker build --target dev .     the toolchain, for scripts/go-dev.sh
+#
+# Stage "opencv": OpenCV built from source, static, with only what the picture code needs. The release, CPU
+# baseline, IPP and codec libraries are those of the Python wheel this app was compared with (docs/superpowers), so the
+# same bricks are found. It depends on nothing in this repository, so code changes never rebuild it.
+FROM debian:trixie-slim AS opencv
 
-# Runtime stage: the finished environment plus the app, no install step.
-FROM python:3.15-slim
-COPY --from=build /opt/venv /opt/venv
+# nasm: without it libjpeg-turbo is built without SIMD
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates cmake curl g++ make nasm pkg-config \
+    && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
-COPY backend/app backend/app
-COPY frontend frontend
-COPY scripts scripts
-# Precompiled, since the app user can't write bytecode next to the code
-RUN /opt/venv/bin/python -m compileall -q backend/app scripts
+ARG OPENCV_VERSION=5.1.0
+ARG OPENCV_SHA256=638c1dae7e37e45afea21aa217dc667ad7cf57acc66cdf652c074f1e0e5ad6d2
+# Compile jobs; empty: half of the CPU cores
+ARG OPENCV_JOBS=
+RUN curl -fsSL --retry 5 --retry-delay 30 -o /tmp/opencv.tar.gz \
+        "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" \
+    && echo "${OPENCV_SHA256}  /tmp/opencv.tar.gz" | sha256sum -c - \
+    && mkdir /tmp/opencv && tar -xzf /tmp/opencv.tar.gz -C /tmp/opencv --strip-components=1 \
+    && cmake -S /tmp/opencv -B /tmp/build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/opencv \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DBUILD_LIST=core,imgproc,imgcodecs \
+        -DCPU_BASELINE=SSE3 \
+        -DWITH_IPP=ON \
+        -DOPENCV_GENERATE_PKGCONFIG=ON \
+        -DOPENCV_FORCE_3RDPARTY_BUILD=ON \
+        -DBUILD_ZLIB=ON -DBUILD_JPEG=ON -DBUILD_PNG=ON -DBUILD_WEBP=ON \
+        -DWITH_JPEG=ON -DWITH_PNG=ON -DWITH_WEBP=ON \
+        -DWITH_TIFF=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_JPEGXL=OFF -DWITH_AVIF=OFF -DWITH_OPENEXR=OFF \
+        -DWITH_IMGCODEC_GIF=OFF -DWITH_IMGCODEC_HDR=OFF -DWITH_IMGCODEC_SUNRASTER=OFF -DWITH_IMGCODEC_PXM=OFF \
+        -DWITH_IMGCODEC_PFM=OFF \
+        -DWITH_OPENCL=OFF -DWITH_LAPACK=OFF -DWITH_EIGEN=OFF -DWITH_PROTOBUF=OFF -DWITH_FLATBUFFERS=OFF \
+        -DWITH_ITT=OFF -DWITH_VA=OFF \
+        -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOCS=OFF -DBUILD_opencv_apps=OFF \
+        -DBUILD_JAVA=OFF -DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=OFF -DOPENCV_PYTHON_SKIP_DETECTION=ON \
+    && cmake --build /tmp/build --parallel "${OPENCV_JOBS:-$((($(nproc) + 1) / 2))}" \
+    && cmake --install /tmp/build \
+    && rm -rf /tmp/build /tmp/opencv /tmp/opencv.tar.gz /opt/opencv/bin /opt/opencv/share
+
+# Stage "dev": the Go toolchain on top of OpenCV, for scripts/go-dev.sh and CI.
+FROM golang:1.27.5-trixie AS dev
+
+COPY --from=opencv /opt/opencv /opt/opencv
+ENV PKG_CONFIG_PATH=/opt/opencv/lib/pkgconfig
+
+# Cache folder for the named volume scripts/go-dev.sh mounts; writable for whichever user the container runs as
+# (a new volume takes over this folder's permissions)
+RUN mkdir -m 1777 /go-cache
+
+# Stage "build": the program, with OpenCV and SQLite linked in.
+FROM dev AS build
+WORKDIR /src
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/cmd cmd
+COPY backend/internal internal
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /brick-tidy ./cmd/brick-tidy
+
+# Stage "runtime" (the default): the program and the frontend.
+FROM debian:trixie-slim AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /brick-tidy /usr/local/bin/brick-tidy
+COPY frontend /app/frontend
 
 # Runs as an unprivileged user; compose files may choose another one (PUID/PGID)
 # as long as it owns the data folder.
 RUN groupadd -g 1000 app && useradd -u 1000 -g app -M -d /data app \
     && mkdir /data && chown app:app /data
 
-ENV PATH=/opt/venv/bin:$PATH \
-    DATA_DIR=/data \
+# GOMEMLIMIT: the garbage collector keeps Go's share small. MALLOC_ARENA_MAX: glibc keeps freed memory of OpenCV in
+# two arenas instead of eight per core.
+ENV DATA_DIR=/data \
     FRONTEND_DIR=/app/frontend \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    GOMEMLIMIT=64MiB \
+    MALLOC_ARENA_MAX=2
 VOLUME /data
 EXPOSE 8080
-USER app
-WORKDIR /app/backend
+USER 1000:1000
+WORKDIR /app
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/status', timeout=5)"]
-CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+    CMD ["brick-tidy", "healthcheck"]
+ENTRYPOINT ["brick-tidy"]
+CMD ["serve"]

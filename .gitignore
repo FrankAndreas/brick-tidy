@@ -1,6 +1,5 @@
-.venv/
-__pycache__/
-.pytest_cache/
+# local files of the former Python backend
+python-leftovers/
 .env
 data/
 .deploy.env

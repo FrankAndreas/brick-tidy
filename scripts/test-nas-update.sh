@@ -4,8 +4,8 @@
 # database and the exit code.
 #   scripts/test-nas-update.sh [case...]      (default: all; the names are at the end of this file)
 # PART=2/3: only the second of three parts (they can run at once).
-# GO_IMAGE and PYTHON_IMAGE: images to use instead of building them from backend-go/Dockerfile and Dockerfile;
-# NAS_UPDATE: another script to test.
+# GO_IMAGE and PYTHON_IMAGE: images to use instead of building the Dockerfile and pulling the last Python image, which is
+# the way back in docs/deploy-nas.md; NAS_UPDATE: another script to test.
 #
 # Needs Docker and python3. Everything has names of this run alone: the compose project, the containers, the networks,
 # the images (<run>/...) and a temporary folder; no port is published. All of it is removed at the end, also after a
@@ -72,8 +72,9 @@ case "$1" in
     crash) exit 1 ;;
 esac
 EOF
-base python "${PYTHON_IMAGE:-}" Dockerfile
-base go "${GO_IMAGE:-}" backend-go/Dockerfile
+# The last one published (sha-9ad1b12); Python can't be built any more
+base python "${PYTHON_IMAGE:-ghcr.io/frankandreas/brick-tidy@sha256:9d397bc18311200c7e632a4c06dfdfe380b11fc5668b358bc870751075c794f2}" ""
+base go "${GO_IMAGE:-}" Dockerfile
 derive python2 "$run/python"
 derive go2 "$run/go"
 for how in rename wreck crash; do
@@ -345,6 +346,29 @@ python_to_go_and_back() {
     same "the backup from Go" "$(projects_in "$(newest_backup)")" "Annika Late Go"
     named "$(repo python):previous" go
     owned
+    nothing_left
+}
+
+plain_name() { # the plain name, Python's until now, stands for Go; and a NAS that names .../backend-go goes back to it
+    start python python
+    publish go python
+    update late-write
+    exits 0 "Python's name is Go now: "
+    says "Update complete"
+    runs go
+    healthy
+    same "projects" "$(projects)" "Annika Late"
+    named "$(repo python):previous" python
+    owned
+    nothing_left
+    start go go
+    publish go python
+    name_image python
+    update
+    exits 0 "the other name of the same image: "
+    says "Up to date"
+    runs go
+    same "projects" "$(projects)" "Annika"
     nothing_left
 }
 
@@ -810,7 +834,7 @@ all=(broken_go cut_off_in_the_rollback cut_off_in_the_restore
     new_version nothing_new crashing_go_to_python
     cut_off_but_healthy old_backups stale_lock
     failed_pull another_folder compose_v1_config
-    help_text)
+    help_text plain_name)
 cases=("$@")
 if [ ${#cases[@]} -eq 0 ]; then
     cases=("${all[@]}")
