@@ -349,7 +349,7 @@ python_to_go_and_back() {
     nothing_left
 }
 
-plain_name() { # the plain name, Python's until now, stands for Go; and a NAS that names .../backend-go goes back to it
+plain_name() { # the plain name, once Python's, stands for Go; and a NAS that still names .../backend-go (no longer published) goes back to it
     start python python
     publish go python
     update late-write

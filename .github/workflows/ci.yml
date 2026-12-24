@@ -79,7 +79,7 @@ jobs:
           PART: ${{ matrix.part }}
           GO_IMAGE: brick-tidy-go:nas-update
 
-  # The image, published under two names: brick-tidy, and brick-tidy/backend-go until no NAS names that one any more
+  # The image, published as brick-tidy (latest and the commit)
   docker:
     needs: [test, nas-update]
     runs-on: ubuntu-latest
@@ -87,7 +87,7 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGES: ghcr.io/frankandreas/brick-tidy ghcr.io/frankandreas/brick-tidy/backend-go
+      IMAGE: ghcr.io/frankandreas/brick-tidy
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -129,11 +129,9 @@ jobs:
       - name: Push latest and commit tag
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          for image in $IMAGES; do
-            for tag in latest "sha-${GITHUB_SHA::7}"; do
-              docker tag brick-tidy:ci "$image:$tag"
-              docker push "$image:$tag"
-            done
+          for tag in latest "sha-${GITHUB_SHA::7}"; do
+            docker tag brick-tidy:ci "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
           done
 
   # Merge Dependabot patch and minor updates once all jobs above pass; majors stay manual
