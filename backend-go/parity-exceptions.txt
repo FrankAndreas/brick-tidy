@@ -1,6 +1,0 @@
-# Python tests without a Go test (scripts/test-parity.sh).
-
-# Stay: tools/compare_ai.py isn't ported and goes when Python goes.
-test_compare_ai.py::test_export_takes_confirmed_unsure_bricks
-test_compare_ai.py::test_run_scores_both_jobs
-test_compare_ai.py::test_bad_price_is_a_usage_error

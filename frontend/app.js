@@ -158,7 +158,7 @@ async function renderHome() {
     <p class="muted">One project per set you are restoring.</p>
     ${status.catalog_loaded ? "" : `
       <div class="card"><strong>Rebrickable catalog not imported.</strong><br>
-      Run <code>python scripts/import_rebrickable.py --download</code> on the server.</div>`}
+      Run <code>docker compose run --rm brick-tidy import-catalog --download</code> on the server.</div>`}
     <form id="new-project" class="card row" autocomplete="off">
       <input type="text" name="set_num" placeholder="Set number or name, e.g. 10696" list="set-options" required>
       <datalist id="set-options"></datalist>

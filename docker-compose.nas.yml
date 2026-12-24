@@ -4,10 +4,7 @@
 # The app runs as PUID:PGID from .env (default 1000:1000, the image's own user).
 # On a Synology, use the IDs of a DSM user made for the app. The ./data folder
 # must exist and belong to that user before the first start.
-#
-# The Go backend is a drop-in: only the image line changes, to
-# ghcr.io/frankandreas/brick-tidy/backend-go:latest (docs/deploy-nas.md, "Trying
-# the Go backend"). Both images carry their own healthcheck.
+# The image carries its own healthcheck.
 
 services:
   brick-tidy:

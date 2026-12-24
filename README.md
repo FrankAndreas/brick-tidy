@@ -7,14 +7,13 @@ Open it on your phone, take photos, and get a list of what is missing and which 
 
 ```bash
 # Docker
-docker compose run --rm brick-tidy python /app/scripts/import_rebrickable.py --download
+docker compose run --rm brick-tidy import-catalog --download
 docker compose up -d          # then open http://<host-ip>:8080 on the phone
 
-# Local development
-python3 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements-dev.txt
-backend/.venv/bin/python scripts/import_rebrickable.py --download   # ~20 s, into ./data
-cd backend && .venv/bin/uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 8080
-.venv/bin/python -m pytest    # tests (run from backend/)
+# Local development: Go runs in a container, nothing is installed. The first run compiles OpenCV (10 to 20 minutes)
+scripts/dev.sh import-catalog --download    # into ./data
+scripts/dev.sh                              # the app from the source, on http://localhost:8080
+scripts/go-dev.sh go test ./...             # tests
 ```
 
 Copy `.env.example` to `.env` to change settings. The catalog import can be re-run at any time to
@@ -71,7 +70,7 @@ sorting hardware, multi-user accounts.
 
 ```
  ┌──────────────┐        HTTP(S)        ┌───────────────────────────────────────┐
- │  Phone       │ ────────────────────► │  Backend (FastAPI, Docker)            │
+ │  Phone       │ ────────────────────► │  Backend (Go, Docker)                 │
  │  Browser/PWA │ ◄──────────────────── │                                       │
  │  (camera UI) │     JSON + images     │  ┌───────────┐  ┌──────────────────┐  │
  └──────────────┘                       │  │ Set       │  │ Detection &      │  │
@@ -156,11 +155,11 @@ sorting hardware, multi-user accounts.
 2. Detect → crop → recognize.
 3. Matches against the missing list are highlighted; user confirms and marks them as found.
 
-## Tech stack (proposed)
+## Tech stack
 
-- Python 3.11+, FastAPI, Uvicorn
-- OpenCV, optionally Ultralytics YOLO
-- SQLite (SQLAlchemy or plain `sqlite3`)
+- Go (plain `net/http`), one program
+- OpenCV, linked in
+- SQLite
 - Docker / Docker Compose (laptop or Synology Container Manager)
 - External services: Brickognize API, Rebrickable data, a vision-capable LLM API
 
@@ -170,34 +169,28 @@ sorting hardware, multi-user accounts.
 - **Synology NAS:** the image CI publishes to `ghcr.io/frankandreas/brick-tidy`, with
   `docker-compose.nas.yml`, nightly auto-updates (`scripts/nas-update.sh`, with database backup and
   rollback) and `scripts/deploy-nas.sh` to deploy from a laptop. See [docs/deploy-nas.md](docs/deploy-nas.md).
-- **Go backend (trial):** the same app as a drop-in that needs much less memory, in `backend-go/`; the NAS
-  switches by one line, see [Trying the Go backend](docs/deploy-nas.md#trying-the-go-backend).
 - **Camera / HTTPS:** the file-input capture works over plain HTTP. For live camera preview or
   remote access, use HTTPS (Synology reverse proxy + Let's Encrypt, Tailscale, or mkcert).
 
-## Suggested project structure
+## Project structure
 
 ```
 brick-tidy/
 ├── README.md
 ├── docker-compose.yml
+├── Dockerfile                 # OpenCV from source, the Go program, the frontend
 ├── backend/
-│   ├── app/
-│   │   ├── main.py            # FastAPI entry point
-│   │   ├── api/               # routes: projects, photos, review, missing
-│   │   ├── services/
-│   │   │   ├── set_identifier.py
-│   │   │   ├── inventory.py
-│   │   │   ├── detector.py
-│   │   │   ├── recognizer.py
-│   │   │   └── matcher.py
-│   │   ├── db.py
-│   │   └── config.py
-│   └── requirements.txt
+│   ├── cmd/brick-tidy/        # the program: serve, import-catalog, backup, restore, healthcheck
+│   └── internal/
+│       ├── api/               # routes: projects, photos, review, missing; the frontend's files
+│       ├── vision/            # finding bricks, colors (OpenCV through a small C++ bridge)
+│       ├── recognize/         # Brickognize, Rebrickable, set identification
+│       ├── ai/                # the AI fallback: Infomaniak, Claude
+│       ├── catalog/  match/   # the Rebrickable catalog; what is missing
+│       └── db/  config/       # SQLite with backup and restore; settings
 ├── frontend/                  # static pages / PWA manifest
 ├── data/                      # SQLite DB, Rebrickable CSVs, photos, crops
-└── scripts/
-    └── import_rebrickable.py
+└── scripts/                   # development, deployment, the NAS's nightly update
 ```
 
 ## Implementation roadmap
@@ -268,10 +261,6 @@ numbers and names). With Infomaniak they go to Infomaniak's servers in Switzerla
 Anthropic's API (USA). Nothing else (projects, inventory, other photos) is sent. With
 `AI_PROVIDER=none` nothing goes to an AI; Brickognize still gets the photos and crops it is asked
 about.
-
-Whether the open model is as good as Claude for these hard cases can be measured with
-`backend/tools/compare_ai.py` (see the script's docstring); it costs a little per run and is
-never run in CI.
 
 ## Known limitations
 

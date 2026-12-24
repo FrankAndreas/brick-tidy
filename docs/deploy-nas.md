@@ -41,15 +41,13 @@ detections), the photos and the downloaded Rebrickable CSVs.
    if you have them. Keep `.env` private.
 4. **Import the Rebrickable catalog** (about a minute on a NAS; the database grows to ~160 MB):
    ```bash
-   sudo docker-compose run --rm brick-tidy python /app/scripts/import_rebrickable.py --download
+   sudo docker-compose run --rm brick-tidy import-catalog --download
    ```
 5. **Start** with `sudo docker-compose up -d`, or create a Container Manager **Project** on this folder
    ("Create project with existing docker-compose.yml").
 6. Open `http://<NAS_IP>:8080` on the phone.
 
 Re-run step 4 now and then to pick up new sets; it replaces the catalog and keeps your projects.
-The command in step 4 is the Python image's; with the [Go backend](#trying-the-go-backend) it is
-`sudo docker-compose run --rm brick-tidy import-catalog --download`.
 
 ## Updates
 Set up [automatic updates](#automatic-updates) to install new versions nightly, or update by hand:
@@ -116,7 +114,7 @@ new version over your repair. Then, in the app folder:
 
 ```bash
 cd /volume1/docker/brick-tidy
-# 1. Point latest at the previous image (with the Go backend the name is .../brick-tidy/backend-go;
+# 1. Point latest at the previous image (use the name in your compose.yaml;
 #    after a failed rollback, the mail and logs/update.log name the backup and the image)
 sudo docker tag ghcr.io/frankandreas/brick-tidy:previous ghcr.io/frankandreas/brick-tidy:latest
 # 2. Restore the database from the backup taken right before the update
@@ -137,58 +135,30 @@ sudo rm -f db-backups/UNDO-FAILED.txt
 
 Re-enable the task once a fixed version is published.
 
-## Trying the Go backend
+## The two image names
 
-There is a second image with the same app written in Go, which needs much less memory:
-`ghcr.io/frankandreas/brick-tidy/backend-go:latest`. It uses the same `data/` folder, database,
-`.env` and page as the Python one, so you can switch in both directions and keep everything.
+The same image is published as `ghcr.io/frankandreas/brick-tidy` and, for a while, as
+`ghcr.io/frankandreas/brick-tidy/backend-go`, its name while the Go version was on trial. Use the
+first one; the second will no longer be updated one day. To change it, edit the `image` line in
+`compose.yaml` and run `nas-update.sh` (it says "Up to date" if both names are the same version).
 
-**Before the switch**
-- The package `brick-tidy/backend-go` must be public on GitHub, like the Python one. Until then the
-  script ends with "docker pull failed" and changes nothing.
-- Put the current `scripts/nas-update.sh` into the app folder (`scripts/deploy-nas.sh` does that). An
-  older one doesn't notice a changed image name.
-- Run it once and see it end with "Up to date" or "Update complete".
-- Have your regular backup of `data/` up to date.
+## The way back to Python
 
-**Switch**
-1. In the app folder's `compose.yaml`, change this one line:
+Until December 2026 the app was written in Python. The last Python version stays available and uses
+the same `data/`, `.env` and page, so you can go back and keep everything you entered:
+
+1. In `compose.yaml`, change the `image` line to
    ```yaml
-       image: ghcr.io/frankandreas/brick-tidy:latest
+       image: ghcr.io/frankandreas/brick-tidy:sha-9ad1b12
    ```
-   to
-   ```yaml
-       image: ghcr.io/frankandreas/brick-tidy/backend-go:latest
-   ```
-   Behind the family hub's gate it is the same line, under the service `brick-tidy`.
-2. Run the script, **not** `sudo docker-compose up`, which would switch without a backup and without
-   a way back:
+2. Run the script, **not** `sudo docker-compose up`, which would switch without a backup:
    ```bash
    sudo /volume1/docker/brick-tidy/nas-update.sh
    ```
-   It ends with "Update complete". If the Go version doesn't start, the Python one and its database
-   come back by themselves.
 
-**Check**
-- [ ] The app opens at home, and through the hub if you use its gate.
-- [ ] Start a project.
-- [ ] Upload a photo and see the bricks recognized.
-- [ ] Find a brick in a photo of loose bricks.
-- [ ] Memory: `sudo docker stats --no-stream brick-tidy`, at rest and after some uploads.
-- [ ] The next morning, `logs/update.log` ends with "Up to date".
-
-The catalog import is a command of the program now:
-
-```bash
-# Go
-sudo docker-compose run --rm brick-tidy import-catalog --download
-# Python
-sudo docker-compose run --rm brick-tidy python /app/scripts/import_rebrickable.py --download
-```
-
-**Way back:** change the line back to `ghcr.io/frankandreas/brick-tidy:latest` and run the script
-again. It works the same way, also when the Go app no longer starts, and what you entered with Go
-stays.
+This version gets no more updates. To return, change the line to
+`ghcr.io/frankandreas/brick-tidy:latest` and run the script again. In the Python version the catalog
+import is `sudo docker-compose run --rm brick-tidy python /app/scripts/import_rebrickable.py --download`.
 
 ### Deploying from your computer
 To install the latest version right away, or to roll out a new version of `nas-update.sh`, run from

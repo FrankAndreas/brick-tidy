@@ -1,19 +1,7 @@
-**/.venv
-**/__pycache__
-**/.pytest_cache
-backend/tests
 data
 .env
 .git
 .deploy.env
 docs
-# development scripts of the Go port; the Python image copies scripts/
-scripts/go-dev.sh
-scripts/compare-vision.sh
-scripts/contract-check.sh
-scripts/contract_session.py
-scripts/measure-memory.sh
-scripts/compare_vision.py
-scripts/dev-go.sh
-scripts/test-parity.sh
-scripts/test-nas-update.sh
+scripts
+python-leftovers
