@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io"
@@ -44,28 +45,120 @@ func Names() []string {
 
 // ImportDirectory replaces each catalog table that has a CSV file (or .csv.gz) in dir, all in one transaction: a
 // broken file leaves the whole database as it was. It returns the number of rows read per table.
+//
+// The files are read into temporary tables first, which locks nothing: the app works on with the old catalog. Only
+// the copy at the end locks the database, for a few seconds.
 func ImportDirectory(ctx context.Context, d *sql.DB, dir string) (map[string]int, error) {
-	tx, err := d.BeginTx(ctx, nil)
+	conn, err := d.Conn(ctx) // temporary tables belong to one connection
 	if err != nil {
 		return nil, fmt.Errorf("import: %w", err)
 	}
-	defer tx.Rollback()
+	defer conn.Close()
+	defer dropStaged(conn)
 	counts := map[string]int{}
 	for _, t := range tables {
 		path := findCSV(dir, t.name)
 		if path == "" {
 			continue
 		}
-		n, err := importCSV(ctx, tx, t, path)
+		n, err := stage(ctx, conn, t, path)
 		if err != nil {
 			return nil, fmt.Errorf("import: %s: %w", path, err)
 		}
 		counts[t.name] = n
 	}
-	if err := tx.Commit(); err != nil {
+	if err := replaceTables(ctx, conn, counts); err != nil {
 		return nil, fmt.Errorf("import: %w", err)
 	}
 	return counts, nil
+}
+
+// stage reads the file into a temporary table like the catalog's, with the same indexes: SQLite then copies it as a
+// whole, not row by row.
+func stage(ctx context.Context, conn *sql.Conn, t table, path string) (count int, err error) {
+	creates, err := createStaged(ctx, conn, t.name)
+	if err != nil {
+		return 0, err
+	}
+	// Not BeginTx, whose transactions lock the database from their beginning
+	if _, err := conn.ExecContext(ctx, "BEGIN DEFERRED"); err != nil {
+		return 0, err
+	}
+	defer func() {
+		end := "COMMIT"
+		if err != nil {
+			end = "ROLLBACK"
+		}
+		// Also once ctx has ended
+		if _, endErr := conn.ExecContext(context.WithoutCancel(ctx), end); err == nil {
+			err = endErr
+		}
+	}()
+	for _, create := range creates {
+		if _, err := conn.ExecContext(ctx, create); err != nil {
+			return 0, err
+		}
+	}
+	return readCSV(ctx, conn, t, path)
+}
+
+// createStaged are the statements that make the temporary table and its indexes, from the catalog's own.
+func createStaged(ctx context.Context, conn *sql.Conn, name string) ([]string, error) {
+	rows, err := conn.QueryContext(ctx,
+		"SELECT type, sql FROM main.sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type = 'index'", name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var creates []string
+	for rows.Next() {
+		var kind, create string
+		if err := rows.Scan(&kind, &create); err != nil {
+			return nil, err
+		}
+		switch kind {
+		case "table":
+			create = strings.Replace(create, "CREATE TABLE ", "CREATE TEMP TABLE ", 1)
+		case "index":
+			create = strings.Replace(create, "CREATE INDEX ", "CREATE INDEX temp.", 1)
+		default:
+			continue
+		}
+		creates = append(creates, create)
+	}
+	return creates, rows.Err()
+}
+
+// replaceTables puts the staged tables in place of the catalog's.
+func replaceTables(ctx context.Context, conn *sql.Conn, staged map[string]int) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, t := range tables {
+		if _, ok := staged[t.name]; !ok {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM main."+t.name); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO main."+t.name+" SELECT * FROM temp."+t.name); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// dropStaged leaves the connection as it was: a temporary table hides the catalog's of the same name.
+func dropStaged(conn *sql.Conn) {
+	for _, t := range tables {
+		if _, err := conn.ExecContext(context.Background(), "DROP TABLE IF EXISTS temp."+t.name); err != nil {
+			// Not to be used again: the pool replaces a connection reported as bad
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			return
+		}
+	}
 }
 
 func findCSV(dir, name string) string {
@@ -78,8 +171,8 @@ func findCSV(dir, name string) string {
 	return ""
 }
 
-// importCSV replaces the table's rows by the file's, which is read row by row. An empty value is NULL.
-func importCSV(ctx context.Context, tx *sql.Tx, t table, path string) (int, error) {
+// readCSV writes the file's rows to the temporary table, one by one. An empty value is NULL.
+func readCSV(ctx context.Context, conn *sql.Conn, t table, path string) (int, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, err
@@ -99,9 +192,6 @@ func importCSV(ctx context.Context, tx *sql.Tx, t table, path string) (int, erro
 	}
 	reader := newCSVReader(bufio.NewReaderSize(content, 64<<10))
 
-	if _, err := tx.ExecContext(ctx, "DELETE FROM "+t.name); err != nil {
-		return 0, err
-	}
 	header, err := readRow(reader)
 	if err == io.EOF {
 		return 0, nil
@@ -112,7 +202,7 @@ func importCSV(ctx context.Context, tx *sql.Tx, t table, path string) (int, erro
 	for i, name := range header {
 		at[name] = i
 	}
-	insert, err := tx.PrepareContext(ctx, "INSERT OR REPLACE INTO "+t.name+" ("+strings.Join(t.columns, ", ")+
+	insert, err := conn.PrepareContext(ctx, "INSERT OR REPLACE INTO temp."+t.name+" ("+strings.Join(t.columns, ", ")+
 		") VALUES ("+strings.Repeat("?, ", len(t.columns)-1)+"?)")
 	if err != nil {
 		return 0, err
@@ -146,12 +236,11 @@ func importCSV(ctx context.Context, tx *sql.Tx, t table, path string) (int, erro
 				values[i] = nil
 			}
 		}
-		// Without the context: with one, the driver starts a goroutine for every row. A context that ends rolls
-		// the transaction back, and the next row fails
+		// Without the context: with one, the driver starts a goroutine for every row
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
 		if _, err := insert.Exec(values...); err != nil {
-			if ctx.Err() != nil { // the driver would say that the transaction is over
-				return 0, ctx.Err()
-			}
 			return 0, fmt.Errorf("row %d: %w", count+1, err)
 		}
 		count++

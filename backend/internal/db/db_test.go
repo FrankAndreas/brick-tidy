@@ -104,11 +104,12 @@ func TestMigrationAddsColorColumnToExistingDatabase(t *testing.T) {
 }
 
 // Python's sqlite3 leaves SQLite's defaults; the Go driver would lower "synchronous" on its own.
+// Only the wait for another process is longer than Python's.
 func TestOpenKeepsPythonsSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "with ? # and %41.sqlite3")
 	conn := open(t, path)
 	for pragma, want := range map[string]string{
-		"foreign_keys": "1", "busy_timeout": "5000", "synchronous": "2", "journal_mode": "delete",
+		"foreign_keys": "1", "busy_timeout": "60000", "synchronous": "2", "journal_mode": "delete",
 	} {
 		if got := value(t, conn, "PRAGMA "+pragma); got != want {
 			t.Errorf("%s is %s, want %s", pragma, got, want)
