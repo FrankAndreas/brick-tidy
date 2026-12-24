@@ -6,7 +6,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,17 +210,29 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// deleteProject leaves the photos and crops on disk, as Python does; their rows go with the project.
+// deleteProject removes the project with its photos and crops; their rows go with the project's. Once begun, it is
+// finished even if the client leaves.
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.projectOr404(w, r)
 	if !ok {
 		return
 	}
-	if _, err := s.DB.ExecContext(r.Context(), "DELETE FROM projects WHERE id = ?", p.ID); err != nil {
+	ctx := context.WithoutCancel(r.Context())
+	if _, err := s.DB.ExecContext(ctx, "DELETE FROM projects WHERE id = ?", p.ID); err != nil {
 		fail(w, r, err)
 		return
 	}
+	s.removePictures(p.ID)
 	noContent(w)
+}
+
+// removePictures removes the photos and crops of a project that is gone. No later project gets its ID.
+func (s *Server) removePictures(projectID int64) {
+	for _, dir := range []string{s.Config.PhotosDir(), s.Config.CropsDir()} {
+		if err := os.RemoveAll(filepath.Join(dir, strconv.FormatInt(projectID, 10))); err != nil {
+			slog.Warn("removing a deleted project's pictures", "error", err)
+		}
+	}
 }
 
 func (s *Server) projectInventory(w http.ResponseWriter, r *http.Request) { s.writeLines(w, r, false) }

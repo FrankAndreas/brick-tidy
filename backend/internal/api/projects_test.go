@@ -1,9 +1,14 @@
 package api
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -93,6 +98,54 @@ func TestDeleteProject(t *testing.T) {
 	url := fmt.Sprintf("/api/projects/%v", c.newProject()["id"])
 	expect(t, c.do("DELETE", url, ""), 204, "")
 	expect(t, c.get(url), 404, `{"detail":"Project not found"}`)
+}
+
+// folders are the project's folders of photos and crops that exist.
+func (c *client) folders(project object) (found []string) {
+	c.t.Helper()
+	for _, dir := range []string{c.server.Config.PhotosDir(), c.server.Config.CropsDir()} {
+		name := filepath.Join(dir, id(project))
+		if _, err := os.Stat(name); err == nil {
+			found = append(found, name)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			c.t.Fatal(err)
+		}
+	}
+	return found
+}
+
+func TestDeletedProjectTakesItsPicturesAlong(t *testing.T) {
+	c := newClient(t)
+	project, other := c.newProject(), c.newProject()
+	c.uploaded(project, "build", smallPhoto(t))
+	c.uploaded(other, "build", smallPhoto(t))
+	others := c.files(other)
+	if len(c.folders(project)) != 2 || len(others) != 2 {
+		t.Fatal(c.folders(project), others)
+	}
+	expect(t, c.do("DELETE", "/api/projects/"+id(project), ""), 204, "")
+	if left := c.folders(project); left != nil {
+		t.Error(left)
+	}
+	if now := c.files(other); !slices.Equal(now, others) {
+		t.Error("the other project had", others, "and has", now)
+	}
+}
+
+// A photo still being worked on when its project is deleted leaves nothing behind either.
+func TestProjectDeletedDuringAnUpload(t *testing.T) {
+	c := newClient(t)
+	project := c.newProject()
+	var once sync.Once
+	c.set(func() {
+		c.before = func() {
+			once.Do(func() { expect(t, c.do("DELETE", "/api/projects/"+id(project), ""), 204, "") })
+		}
+	})
+	expect(t, c.upload(project, "build", smallPhoto(t)), 404, `{"detail":"Project not found"}`)
+	if left := c.folders(project); left != nil {
+		t.Error(left)
+	}
 }
 
 // The rest has no Python test: the answers are those the Python image gave to the same requests.
