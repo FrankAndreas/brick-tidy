@@ -9,6 +9,10 @@ const esc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// The API's times are UTC ("2026-12-24 18:05:00"); shown in the device's time zone and format.
+const localTime = (utc) =>
+  new Date(utc.replace(" ", "T") + "Z").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 class LoginNeeded extends Error {
   constructor() { super("Please log in to the family hub again (reload the page)."); }
 }
@@ -455,7 +459,7 @@ async function renderFind(section, project) {
       Tap a box to check the brick.</p>
     ${photos.map((photo) => `
       <div class="card" data-photo="${photo.id}">
-        <div class="muted">${esc(photo.created_at)} · ${photo.detections.length} bricks ·
+        <div class="muted">${esc(localTime(photo.created_at))} · ${photo.detections.length} bricks ·
           ${photo.wanted ? `<strong>${photo.wanted} needed</strong>` : "none needed"}</div>
         <div class="photo-wrap"><img src="${esc(photo.url)}" alt="Loose bricks"><div class="boxes"></div></div>
         <div class="selected-brick"></div>
