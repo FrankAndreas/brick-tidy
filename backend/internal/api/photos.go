@@ -400,11 +400,17 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 	defer func() { // also after a panic
 		if !saved {
 			s.removeUpload(photo)
+			if s.projectGone(r.Context(), p.ID) { // the upload may have made its folders again
+				s.removePictures(p.ID)
+			}
 		}
 	}()
 
 	photoID, err := s.process(r.Context(), photo)
 	switch {
+	case err != nil && s.projectGone(r.Context(), p.ID): // deleted meanwhile, and the photo with it
+		writeDetail(w, http.StatusNotFound, "Project not found")
+		return
 	case errors.Is(err, vision.ErrUnreadable):
 		writeDetail(w, http.StatusUnsupportedMediaType, err.Error())
 		return
@@ -453,6 +459,12 @@ func uuidHex() string {
 	return fmt.Sprintf("%x", b)
 }
 
+// projectGone says whether the project was deleted.
+func (s *Server) projectGone(ctx context.Context, id int64) bool {
+	_, err := findProject(ctx, s.DB, id)
+	return errors.Is(err, sql.ErrNoRows)
+}
+
 // removeUpload removes the photo and its crops.
 func (s *Server) removeUpload(photo upload) {
 	cropsDir := filepath.Join(s.Config.CropsDir(), filepath.Base(filepath.Dir(photo.path)))
@@ -468,7 +480,7 @@ func (s *Server) removeUpload(photo upload) {
 		}
 	}
 	for _, name := range files {
-		if err := os.Remove(name); err != nil {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			slog.Warn("removing a failed upload", "error", err)
 		}
 	}
