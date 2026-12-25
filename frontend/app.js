@@ -275,17 +275,35 @@ async function renderProject(id, tab = "missing") {
     ["inventory", "Inventory"],
   ];
   app.innerHTML = `
-    <h1>${esc(project.name)}</h1>
+    <div class="project-head">
+      <h1>${esc(project.name)}</h1>
+      <button class="small danger" id="delete-project">Delete</button>
+    </div>
     <div class="muted">${esc(project.set_num)} · ${project.parts_present}/${project.parts_needed} parts present</div>
     <div class="progress"><div style="width:${pct}%"></div></div>
     <nav class="tabs">${tabs.map(([key, label]) =>
       `<a href="#/project/${id}/${key}" class="${key === tab ? "active" : ""}">${label}</a>`).join("")}</nav>
     <section id="tab"></section>`;
+  document.getElementById("delete-project").addEventListener("click", (event) => deleteProject(project, event.target));
   const section = document.getElementById("tab");
   const views = {
     capture: renderCapture, review: renderReview, find: renderFind, missing: renderMissing, inventory: renderInventory,
   };
   await views[tab](section, project);
+}
+
+async function deleteProject(project, button) {
+  if (!confirm(`Delete "${project.name}"?\n\nIts photos and recorded parts are deleted too, for everyone. This can't be undone.`)) return;
+  button.disabled = true;
+  try {
+    await api(`/projects/${project.id}`, { method: "DELETE" });
+  } catch (error) {
+    toast(error.message);
+    button.disabled = false;
+    return;
+  }
+  toast(`"${project.name}" deleted.`);
+  location.hash = "#/";
 }
 
 // Capture: the native camera via a file input works over plain HTTP.
