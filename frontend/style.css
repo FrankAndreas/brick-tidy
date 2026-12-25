@@ -61,6 +61,9 @@ button.primary, .button.primary {
 }
 button.primary:hover:not(:disabled), .button.primary:hover { background: linear-gradient(135deg, var(--fh-button-from), var(--fh-button-to)); opacity: .9; }
 button.small { min-height: 36px; padding: 4px 10px; font-size: .9rem; }
+button.danger { color: var(--fh-danger); }
+.project-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.project-head h1 { min-width: 0; overflow-wrap: anywhere; }
 /* Greyed, not faded, as the family apps' disabled primary button */
 button:disabled, button.primary:disabled { background: var(--fh-pressed); color: var(--fh-muted); cursor: default; }
 
