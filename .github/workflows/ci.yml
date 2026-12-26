@@ -5,13 +5,15 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # After an automatic Dependabot merge (last job); by hand from another branch it only tests
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # On main one run after the other, so that an older commit's images never become "latest" last
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name != 'pull_request' && github.ref || github.run_id }}
 
 jobs:
   test:
@@ -120,14 +122,14 @@ jobs:
           curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
           docker rm -f smoke
       - name: Log in to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push latest and commit tag
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           for tag in latest "sha-${GITHUB_SHA::7}"; do
             docker tag brick-tidy:ci "$IMAGE:$tag"
@@ -142,11 +144,16 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write # start the build of main
     steps:
       - id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
-        run: gh pr merge --merge --delete-branch "$PR_URL"
+        # A merge with GITHUB_TOKEN starts no build of main, so it is started here: otherwise the update isn't published
+        run: |
+          gh pr merge --merge --delete-branch "$PR_URL"
+          gh workflow run ci.yml --ref main
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
